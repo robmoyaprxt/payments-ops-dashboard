@@ -1,6 +1,6 @@
 # Design: payments operations dashboard
 
-Status: draft 3, after the independent design review (`docs/design-review.md`). Decisions cite requirement IDs from `requirements.md`. Each decision states the
+Status: draft 4, after two independent design reviews (the first is in `docs/design-review.md`). Decisions cite requirement IDs from `requirements.md`. Each decision states the
 trigger that would make us revisit it.
 
 ## 1. How the pieces work together (happy path)
@@ -17,13 +17,13 @@ The ingest consumer runs as its own deployment, never inside the connector proce
 second and writes each batch to Aurora PostgreSQL in one transaction. The event table is partitioned by hour. A unique
 key on event id and event time ignores any replayed event, and counts are updated only for rows actually inserted.
 Heartbeats do not count as transactions; they update each vendor's connection status. Health events tell the console
-which time buckets are covered, so a pipeline failure shows as "no data" and not as a drop in traffic.
+whether each minute is complete, partial or has no data, so a pipeline failure never shows as a drop in traffic.
 
 When a user opens the console page, the browser requests a full page from the query API every 2 seconds, measured from
 the start of each request. The API takes the tenant from the user's session, rejects a request naming another tenant,
 applies the filters, and reads from the Aurora reader. Row-level security enforces the tenant scope a second time. A
-tenant user sees its own traffic, its own vendor's up or down status, the data age and the "no data" marker. A
-platform operator also sees all vendors, a tenant ranking, unroutable traffic and drop counts. The page draws volume,
+tenant user sees its own traffic, its own vendor's status, the data age and the minute coverage. A platform
+operator also sees all vendors, a tenant ranking, unroutable traffic, drop counts and instance health. The page draws volume,
 approval rate, failures and p50/p95/p99 latency from authorization and financial requests, shows reversals and advices
 separately, and a click on any chart drills down to the individual transactions. Older hourly partitions are dropped
 to keep 24 hours, and low-cardinality metrics go to OpenTelemetry for Grafana trends beyond that window. When an
@@ -366,23 +366,43 @@ any others are added only if the phase 2 measurement shows a need, since an hour
 rows. Row-level security: a tenant policy matching `tenant_id` to the transaction-scoped setting, an explicit platform
 policy, and `FORCE ROW LEVEL SECURITY` (R-SEC-02).
 
-**`instance_health`**: one row per health event: `instance_id`, `started_at`, `sent_at`, `captured_total`,
-`dropped_total`. Primary key `(instance_id, sent_at)`. Partitioned by hour like `txn_event`. A time bucket is covered
-when health events exist for it (R-VIEW-09). Drops for a period are the difference of `dropped_total` between two
-health events with the same `started_at` (R-OPS-11). Platform policy only.
+**`instance_health`**: one row per health event: `instance_id`, `started_at`, `sent_at`, `kafka_partition`,
+`captured_total`, `dropped_total`. Primary key `(instance_id, kafka_partition, sent_at)`. Partitioned by hour like
+`txn_event`. Each instance sends one health event every 5 s to every partition, by explicit partition number rather
+than by key, so a stuck partition is noticed: 6 small events every 5 s per instance (R-OPS-11). Drops for a period are
+the difference of `dropped_total` between two health events with the same `started_at`. Access: platform policy only.
+Tenant users read it only through a view that returns the data age and the coverage of each minute, never instance,
+partition or drop details (R-VIEW-10).
+
+**Minute coverage (R-VIEW-09).** For each minute, per instance and partition:
+- **Complete**: at least 10 of the 12 expected health events arrived (for the current minute, at least 10 of 12 of
+  those due so far, rounded down), and no drops were counted in it.
+- **Partial**: events or health events exist but the minute is not complete, or drops were counted in it. This covers
+  the minutes of a Kafka outage whose buffered events arrived after recovery, since only the newest health event
+  survives an outage.
+- **No data**: neither events nor health events exist.
+
+Zero is shown only in complete minutes. A tenant's coverage is judged on the partition its tenant id hashes to, so a
+stuck partition shows partial only to the tenants on it. The prototype has one instance and judges coverage on all of
+its health events.
 
 **`vendor_link`**: one row per vendor: `vendor_id`, `last_heartbeat_at`, `heartbeat_interval_s`. Updated by ingest
-for each heartbeat. The API derives up or down from it, and returns to a tenant user only its own vendor's status
-(R-VIEW-08, R-VIEW-10).
+for each heartbeat, only forward in time (`last_heartbeat_at = GREATEST(last_heartbeat_at, new time)`), so a replayed
+or late heartbeat never moves it back. The API derives the status (R-VIEW-08): disconnected when heartbeats stop for 3
+intervals while health events for the vendor's partition keep arriving; unknown when those health events are missing,
+since the pipeline then cannot tell. Heartbeats are keyed by vendor id, so the vendor's partition is known. Access: a
+tenant user can read only the row for the vendor `source_registry` lists for its tenant (R-VIEW-10).
 
 **`source_registry`**: the expected `(tenant_id, vendor_id)` pairs with display names, seeded from configuration. It
 makes silent sources appear as zero lines (R-VIEW-05) and tells the API which vendor a tenant uses (R-VIEW-10).
+Access: a tenant user sees only its own rows; platform operators see all.
 
 **`drilldown_audit`** (design only): user, scope, filters and time, written through the writer once per drill-down
 opened (R-SEC-04).
 
-**`txn_rollup_1m`** (only if the Q-02 rule triggers): per minute, tenant, vendor, message class, outcome class and
-family, a count and a latency histogram. Updated in the same transaction as the inserts, from the rows actually
+**`txn_rollup_1m`** (only if the Q-02 rule triggers): per minute, tenant, vendor, message class and outcome class, a
+count and a latency histogram. Family, outcome code and minimum latency are not rollup dimensions; filters on them,
+and drill-down, read `txn_event`. If rollups are needed, phase 2 measures them too. Updated in the same transaction as the inserts, from the rows actually
 inserted (`INSERT ... ON CONFLICT DO NOTHING RETURNING`), so replays never double count.
 
 **Outcome mapping.** Each vendor's response codes map to an outcome class through a configuration file in the
@@ -393,13 +413,22 @@ is noticed rather than hidden.
 so a percentile read from the histogram is within about 10% of the exact value. Histograms add up across minutes,
 tenants and vendors, which percentiles do not (R-DATA-04).
 
+**Rates (R-VIEW-04).** Over authorization and financial requests only (R-DATA-10):
+- Approval rate = approved / (approved + declined). It measures business outcomes and excludes failures.
+- Failure rate = (system error + format error + timeout) / all authorization and financial requests.
+- `unmapped` is in neither numerator and is shown separately.
+
+The two rates use different denominators, so they do not add up to 100%. The page states both definitions next to
+the figures.
+
 **Page queries.** One page refresh runs about 5 queries, all scoped by row-level security:
 1. Counts per minute by outcome class, for the selected filters.
 2. Latency p50, p95 and p99. Two ways are measured in phase 2: exact `percentile_cont`, which PostgreSQL cannot run in
    parallel, and a histogram computed on the fly with `width_bucket` and `GROUP BY`, which it can.
 3. Breakdowns by vendor, outcome class and family, and by tenant for platform operators.
 4. The transaction list for drill-down: 100 rows at a time, paged by `(event_time, event_id)`.
-5. Status: data age, coverage, vendor links and, for platform operators, drop counts.
+5. Status: data age, minute coverage and vendor status, plus drop counts and instance health for platform
+   operators.
 
 ## 3. Alternatives considered (whole approach)
 
@@ -434,7 +463,7 @@ Each step is taken only when its signal appears. Thresholds are starting points.
 
 | ID | Question | Depends on |
 |---|---|---|
-| Q-02 | Whether rollups are needed. Rule fixed: if the full page misses 1 s p95 alone or with about 10 distinct views (R-VIEW-07), wide views use 1-minute rollups with latency histograms and drill-down reads events. Measure exact percentiles and on-the-fly histograms first | Phase 2 measurement, A-07 |
+| Q-02 | Whether rollups are needed. Rule fixed: if the full page misses 1 s p95 alone or with about 10 distinct views (R-VIEW-07), wide views use 1-minute rollups by minute, tenant, vendor, message class and outcome class, with latency histograms. Family, outcome code and minimum latency filters, and drill-down, read events. Measure exact percentiles and on-the-fly histograms first, and the rollup too if it is needed | Phase 2 measurement, A-07 |
 | - | Kafka client library for Node.js: confirm Confluent's JavaScript client (D-05) and the state of KafkaJS | Phase 3 |
 | - | Confirm that TimescaleDB is not offered on Aurora before the summary repeats the claim in section 3 | Before the summary |
 
@@ -442,18 +471,20 @@ Each step is taken only when its signal appears. Thresholds are starting points.
 
 Approved by Roberto after the design review. The slice follows one event from a simulated authorization to the
 screen, then breaks things on purpose: simulator, capture, Kafka, ingest, PostgreSQL, query API and one page, with a
-tenant / operator switch. Each requirement's mark is in the Slice column of `requirements.md`: 33 prototype, 4 part,
+tenant / operator switch. Each requirement's mark is in the Slice column of `requirements.md`: 32 prototype, 5 part,
 11 design only.
 
 Notes:
-- One simulated connector instance, so a time bucket is either covered by health events or "no data" (R-VIEW-09).
+- One simulated connector instance. Minute coverage (complete, partial, no data) is judged on all of its health events;
+  per-partition health events are design only (R-VIEW-09, R-OPS-11).
 - The 1 s cache (R-LOAD-03) is built only if the phase 2 test with about 10 views misses R-VIEW-07.
 - Rollups are built only if the Q-02 rule triggers.
 - Incident buttons: vendor slowdown and vendor silent. The system-error spike is left out.
 - The quiet-flag baseline, the audit entry and the cache key need design only, no code, unless the cache is built.
 
 Tests that must run, with results in the README:
-1. Kafka stopped: authorizations unaffected, drops counted, the gap shows "no data" and not zero.
+1. Kafka stopped: authorizations unaffected, drops counted, the outage shows "no data", minutes whose buffered events
+   arrived later show "partial", never zero, and vendors show unknown rather than disconnected.
 2. Tenant A cannot read tenant B: 403 through the API, zero rows in a query without scope.
 3. Replayed events change no count.
 4. Full-page query time at 3 M rows, alone and with about 10 views, and event-to-screen delay.

@@ -12,6 +12,8 @@ Design decisions are in `.kiro/specs/payments-ops-dashboard/design.md` (D-xx). T
 | 2026-12-29 14:47 | 1 Design (review) | Kiro CLI | Claude Opus 5.5 | Critical review of requirements and D-01 to D-03, which were written on Auto. Auto may have used the same model, so this is not a guaranteed independent review |
 | 2026-12-29 ~15:25 | 1 Design (independent review) | Claude Code | Claude Opus 5.6 | Independent review of requirements draft 3 and design draft 2 at commit bbc795b, against the brief. 15 findings and a proposed thin slice, in `docs/design-review.md`. A different model and tool from the one that wrote the design |
 | 2026-12-29 16:04 | 1 Design | Kiro CLI | Claude Opus 5.5 | Applied the accepted review findings to requirements draft 4 and design draft 3, and marked each requirement for the slice |
+| 2026-12-29 ~16:25 | 1 Design (second independent review) | Claude Code | Claude Opus 5.6 | Second review of requirements draft 4 and design draft 3 at commit 0d47559. Six points, given to Kiro by Roberto |
+| 2026-12-29 16:25 | 1 Design | Kiro CLI | Claude Opus 5.5 | Applied the second review: requirements draft 5, design draft 4 |
 
 ## How models are chosen
 
@@ -47,6 +49,7 @@ Times are approximate where the exact minute was not recorded. "Proposed by" is 
 | 15:15 | R-VIEW-01, A-06 | Keep 5 s at p95 and state about 6 s worst case. Budget recomputed by simulation with 1 s queries (matching A-07); a 3 s poll would miss p95 (about 5.3 s), confirming the 2 s poll | Kiro | Roberto | Claude Opus 5.5 |
 | ~15:30 | review | Independent design review in Claude Code (Claude Opus 5.6), 15 findings; all accepted, see the review section below | Roberto | Roberto | Claude Opus 5.6 |
 | 16:04 | slice | Thin slice approved: 33 requirements prototype, 4 part, 11 design only; tests 1 to 6 in design.md section 6 | Claude Code (review) | Roberto | Claude Opus 5.5 |
+| 16:25 | review 2 | Second Claude Code review (Claude Opus 5.6), six points, all accepted; see the second review section below. Slice count now 32 prototype, 5 part, 11 design only, because per-partition health events (R-OPS-11) are design only | Roberto | Roberto | Claude Opus 5.6 |
 
 ## Independent design review (Claude Code, Claude Opus 5.6)
 
@@ -70,3 +73,18 @@ No finding was rejected outright; where a finding offered options, the rejected 
 | 13 | The poll timer needs a definition | Accepted | Interval measured from request start; skip a tick rather than overlap (D-03) | - |
 | 14 | The cache can miss every time | Accepted | Key on the relative range; timestamps computed at fill, aligned to the minute (D-03, R-LOAD-03) | - |
 | 15 | The consumer's host is not named | Accepted | Own deployment of an existing codebase, never in the connector process (R-OPS-04, R-OPS-02) | - |
+
+## Second independent design review (Claude Code, Claude Opus 5.6)
+
+Six points, passed to Kiro by Roberto; the review itself is not saved as a separate file. Kiro agreed with all six and
+raised one gap in point 4, which Roberto decided. All six were accepted.
+
+| # | Point | Decision | Change made | Rejected option or refinement |
+|---|---|---|---|---|
+| 1 | Vendor status is "unknown", not "disconnected", when recent health events are missing; update `vendor_link` only with a newer heartbeat | Accepted | R-VIEW-08 adds unknown; `vendor_link` updated with `GREATEST` | Refinement: unknown is judged on the health events of the vendor's own partition, since heartbeats are keyed by vendor |
+| 2 | Tenants need data age and coverage, but `instance_health` is operator-only | Accepted | Tenants read only data age and coverage through a view; access rules stated for `instance_health`, `vendor_link` and `source_registry` (R-VIEW-10, data model) | - |
+| 3 | Reduce the rollup to minute, tenant, vendor, message class and outcome class | Accepted | `txn_rollup_1m` and Q-02 updated; family, outcome code and minimum latency filters read events; phase 2 measures the rollup if it is needed | - |
+| 4 | A minute is covered only with at least 10 of 12 health events; health events to every partition; drops mark a minute partial | Accepted with three states, decided by Roberto | R-VIEW-09: complete, partial, no data; per instance and partition in the design; R-OPS-11 sends to every partition (design only) | Rejected: the two-state rule as written, because buffered events delivered after an outage would sit in minutes marked "no data". Rejected: buffering health events with normal events, because they would compete for buffer space during an outage |
+| 5 | Define approval and failure rates; show unmapped separately | Accepted | R-VIEW-04 and the data model: approval = approved / (approved + declined); failure = (system error + format error + timeout) / all authorization and financial requests | Refinement: both definitions shown on the page, since the denominators differ |
+| 6 | PLAN.md: spec overrides it; fix polling interval and incident buttons; do not commit it | Accepted | PLAN.md updated locally (2 s poll, two incident buttons, precedence note). Not committed | - |
+
