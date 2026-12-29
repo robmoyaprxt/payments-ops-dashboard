@@ -1,31 +1,36 @@
 # Design: payments operations dashboard
 
-Status: draft 2, after critical review. Decisions cite requirement IDs from `requirements.md`. Each decision states the
+Status: draft 3, after the independent design review (`docs/design-review.md`). Decisions cite requirement IDs from `requirements.md`. Each decision states the
 trigger that would make us revisit it.
 
 ## 1. How the pieces work together (happy path)
 
-An EFT vendor sends an ISO 8583 authorization request to the connector over its persistent TCP connection. The
-platform routes it to the owning tenant by BIN, makes the decision, and the connector returns the response to the
-vendor, typically in under 500 ms. Only after the response has been sent does the capture module copy a fixed
-allowlist of fields (event id, event time, tenant, vendor, message type, family, outcome code and class, amount,
-latency) into a bounded in-memory buffer. It never copies card data or the BIN, and it does no serialization or
-network work on the authorization path, so authorization never waits on metrics. A background producer serializes
-buffered events in batches and sends them to the `txn-metrics` Kafka topic, keyed by tenant. A consumer inside an
-existing service reads them in batches of about one second and writes each batch to Aurora PostgreSQL in one
-transaction. The event table is partitioned by hour. A unique key on event id and event time ignores any replayed
-event, and counts are updated only for rows actually inserted. Heartbeats do not count as transactions; they update
-each vendor's connection status. When a user opens the console page, the browser polls the query API every 2
-seconds. The API takes the tenant from the user's session, applies the filters, and reads from the Aurora reader.
-Row-level security enforces the tenant scope a second time, and a 1-second cache in each API instance absorbs
-repeated requests for the same view. The page draws volume, approval rate, failures and p50/p95/p99 latency from
-authorization and financial requests, shows reversals and advices separately, and always shows the data age, the
-dropped-event count and each vendor's connection status. A click on any chart drills down to the individual
-transactions. Older hourly partitions are dropped to keep 24 hours, and low-cardinality metrics go to OpenTelemetry
-for Grafana trends beyond that window. When an instance is stopped for a deploy, capture flushes its buffer first.
+An EFT vendor sends an ISO 8583 request to the connector over its persistent TCP connection. The platform routes it
+to the owning tenant by BIN, makes the decision, and the connector returns the response to the vendor, typically in
+under 500 ms. When processing of the message ends, whatever the result and including a timeout with no response, the
+capture module copies a fixed allowlist of fields (event id, event time, tenant, vendor, message type, family, outcome
+code and class, amount, latency) into a bounded in-memory buffer. It never copies card data or the BIN, and it does no
+serialization inside the request (D-05). Every 5 seconds the capture module also emits a health event with its
+cumulative captured and dropped counts. A producer loop serializes buffered events in batches and hands them to a
+Kafka client that does its network work off the event loop, sending them to the `txn-metrics` topic keyed by tenant.
+The ingest consumer runs as its own deployment, never inside the connector process. It reads in batches of about one
+second and writes each batch to Aurora PostgreSQL in one transaction. The event table is partitioned by hour. A unique
+key on event id and event time ignores any replayed event, and counts are updated only for rows actually inserted.
+Heartbeats do not count as transactions; they update each vendor's connection status. Health events tell the console
+which time buckets are covered, so a pipeline failure shows as "no data" and not as a drop in traffic.
 
-(R-AUTH-01 to R-AUTH-03, R-DATA-01 to R-DATA-03, R-DATA-10, R-VIEW-01 to R-VIEW-08, R-SEC-01, R-SEC-02, R-OPS-07,
-R-OPS-08, R-OPS-10, R-LOAD-03)
+When a user opens the console page, the browser requests a full page from the query API every 2 seconds, measured from
+the start of each request. The API takes the tenant from the user's session, rejects a request naming another tenant,
+applies the filters, and reads from the Aurora reader. Row-level security enforces the tenant scope a second time. A
+tenant user sees its own traffic, its own vendor's up or down status, the data age and the "no data" marker. A
+platform operator also sees all vendors, a tenant ranking, unroutable traffic and drop counts. The page draws volume,
+approval rate, failures and p50/p95/p99 latency from authorization and financial requests, shows reversals and advices
+separately, and a click on any chart drills down to the individual transactions. Older hourly partitions are dropped
+to keep 24 hours, and low-cardinality metrics go to OpenTelemetry for Grafana trends beyond that window. When an
+instance is stopped for a deploy, capture flushes its buffer first.
+
+(R-AUTH-01 to R-AUTH-03, R-DATA-01 to R-DATA-03, R-DATA-10, R-VIEW-01 to R-VIEW-10, R-SEC-01, R-SEC-02, R-OPS-04,
+R-OPS-07, R-OPS-08, R-OPS-10, R-OPS-11, R-LOAD-03)
 
 ## 1a. Architecture diagram
 
@@ -34,35 +39,75 @@ flowchart LR
     V["EFT vendors (5)<br/>ISO 8583 over TCP"]
     subgraph CONN["Connector, existing service on EKS"]
         AUTH["Authorization path<br/>decision under 500 ms"]
-        CAP["Capture module<br/>allowlist, bounded buffer,<br/>drop and count when full"]
+        CAP["Capture module<br/>allowlist, bounded buffer,<br/>health event every 5 s"]
     end
     K[("Kafka (MSK)<br/>topic txn-metrics<br/>6 partitions, key tenant")]
-    ING["Ingest consumer<br/>existing service, 2+ replicas<br/>de-duplicate, partition upkeep"]
+    ING["Ingest consumer<br/>own deployment, 2+ replicas<br/>de-duplicate, partition upkeep"]
     W[("Aurora PostgreSQL writer<br/>hourly partitions, 24 h")]
     R[("Aurora reader")]
     API["Query API<br/>tenant from session,<br/>row-level security, 1 s cache"]
-    UI["Console page, Next.js<br/>polls every 2 s"]
+    UI["Console page, Next.js<br/>tenant and operator views<br/>polls every 2 s"]
     OT["OpenTelemetry collector"]
     G["Grafana<br/>trends beyond 24 h"]
 
     V -- request --> AUTH
     AUTH -- response --> V
-    AUTH -. after response .-> CAP
-    CAP -- async batches --> K
+    AUTH -. when processing ends .-> CAP
+    CAP -- events and health, async batches --> K
     K --> ING
     ING -- batch insert --> W
     W -. replication .-> R
     R --> API
+    API -- audit entries --> W
     API --> UI
     CAP -. low-cardinality metrics .-> OT
     ING -. pipeline health .-> OT
     OT --> G
 ```
 
-Solid lines carry transaction events. Dotted lines are asynchronous or metrics-only. Nothing to the right of the
-capture module can slow or block the authorization path (R-AUTH-02).
+Solid lines carry transaction events, health events or queries. Dotted lines are asynchronous or metrics-only.
+Nothing to the right of the capture module can slow or block the authorization path (R-AUTH-02); the capture module's
+own cost on the event loop is bounded and measured (D-05).
 
 ## 2. Decisions
+
+### D-00 Events travel through Kafka and are stored individually in Aurora PostgreSQL for 24 hours
+
+**Question.** How are per-transaction metrics captured, moved, stored and aggregated? The brief leaves this to the
+design. This is the central decision; D-01 to D-05 refine it.
+
+**Decision.** Capture in the connector, send through a Kafka topic, and have an ingest consumer store every event as a
+row in hourly partitions in Aurora PostgreSQL. Aggregate at query time. Add 1-minute rollups only if the Q-02 rule
+triggers. Long-term trends go to OpenTelemetry and Grafana.
+
+**Why Kafka.** Isolation, not throughput; 150 TPS does not need Kafka.
+- The authorization path never talks to the database, so a database problem cannot reach it (R-AUTH-02).
+- Kafka holds events while the consumer restarts or the database is slow, and allows replay after an ingest bug.
+- New consumers (alerting, fraud signals, reporting) read the same topic without touching the connector (R-ARCH-02).
+- It is already deployed (R-OPS-01).
+
+**Why individual events in PostgreSQL.**
+- 3 million small rows a day is modest: about 150 bytes a row, so under 1 GB for 24 hours including indexes. This is
+  an estimate, measured in phase 2.
+- Any combination of filters and drill-down to a single transaction (R-VIEW-02, R-VIEW-03).
+- Exact percentiles, or mergeable histograms where exact ones are too slow (R-DATA-04).
+- Row-level security for tenant isolation in the database itself (R-SEC-02).
+- De-duplication and any rollup update happen in one database transaction (R-DATA-03).
+- Already deployed and known to the team (R-OPS-01).
+
+**Costs.**
+- About 1 s of added delay from consumer batching (A-06).
+- At-least-once delivery, so duplicates arrive and must be ignored (R-DATA-03).
+- A consumer deployment to run and monitor (R-OPS-04).
+- It shares Aurora with the product, so the dashboard needs its own schema, pool, timeouts and reader (R-OPS-07).
+- Wide 24-hour queries may need rollups (Q-02).
+- Not the right store at roughly 10x the volume or for long retention (section 4).
+
+**Alternatives.** Section 3: Redis/Valkey time buckets, direct writes from the connector, OpenTelemetry and Grafana
+only, rollups only, a column store, DynamoDB.
+
+**Revisit when.** A scaling trigger in section 4 fires, or Kafka were not available (then direct writes, with the
+weaker isolation that implies).
 
 ### D-01 Build the 24-hour view in the console; use Grafana for long-term trends (closes Q-04)
 
@@ -98,7 +143,7 @@ change the decision, because no transaction data is sent there.
 
 ### D-02 Kafka partition key is the tenant id (closes Q-03)
 
-**Question.** What key spreads events across partitions of `txn-metrics`, given one tenant can send about 15 TPS (A-10)?
+**Question.** What key spreads events across partitions of `txn-metrics`, given the most active tenants send about 15 TPS each (A-10)?
 
 **Facts.**
 - Total peak is 150 TPS. A single Kafka partition handles far more than that, so throughput does not drive the choice.
@@ -112,7 +157,7 @@ change the decision, because no transaction data is sent there.
 
 | Option | Balance | Locality | Verdict |
 |---|---|---|---|
-| Tenant id | Uneven but mild: the 15 TPS tenant is about 10% of traffic | One partition per tenant | **Chosen** |
+| Tenant id | Uneven but mild. 4 tenants at 15 TPS carry about 40% of traffic, and two of them can hash to the same partition, giving that partition 30 TPS or more against about 25 on average. Trivial for Kafka either way | One partition per tenant | **Chosen** |
 | No key (producer spreads events) | Even, and the best batching | None | Fallback if skew appears, or if rollups are not used |
 | Event id | Even | None | No advantage over no key |
 | Tenant + vendor | Same as tenant while there is one vendor per tenant | Per pair | Equal today. Not needed until R-DATA-09 is used |
@@ -150,8 +195,7 @@ decision.
 
 This is a judgment, and 3 would also work. The real count depends on the cluster setup we do not know (A-12).
 
-**Check in the prototype.** Run the hot tenant at 15 TPS with the others at about 2 TPS (R-LOAD-01) and report lag per
-partition.
+**Check in the prototype.** Run 4 tenants at 15 TPS and 46 at 2 TPS (R-LOAD-01) and report lag per partition.
 
 **Revisit when.** One partition's consumer lags while others are idle, or the phase 2 measurement shows rollups are
 not needed. Then switch to no key, which gives up locality.
@@ -203,9 +247,17 @@ browser only sends filter changes, which are ordinary requests.
 **Hybrid considered.** A push channel that only says "new data is ready", after which the page fetches as it would
 when polling. It cuts wasted polls but keeps every streaming cost. Worth it only if polling load becomes a problem.
 
-**Decision.** Poll every 2 s with 10% random jitter so viewers do not synchronize. Pause polling while the tab is
-hidden. Each response carries an "as of" time, which drives the data-age display (R-VIEW-06). Each API instance
-keeps a 1 s cache keyed by tenant scope and filters (R-LOAD-03).
+**Decision.**
+- Poll every 2 s with 10% random jitter so viewers do not synchronize. The interval is measured from the start of each
+  request, not from the end of the previous response, so query time does not stretch it (the A-06 budget assumes
+  this). If a request is still running when the next one is due, that tick is skipped, never overlapped.
+- Pause polling while the tab is hidden.
+- The data age shown (R-VIEW-06) is the age of the newest ingested event or health event, not the time of the
+  response, so a stalled pipeline shows as growing age. Health events every 5 s keep it meaningful when there is no
+  traffic.
+- Each API instance keeps a 1 s cache (R-LOAD-03). The key is the tenant scope, the filters and the relative time
+  range, such as "last 24 h", never the computed timestamps, which differ on every request. The timestamps are
+  computed once when the cache entry is filled, with bucket edges aligned to the minute so charts do not shift.
 
 **Revisit when.** The delay target drops below about 2 s, or polling load on the database exceeds what the cache can
 absorb (see section 4). The change would be local to the console and the API (R-ARCH-01), because capture and ingest
@@ -239,11 +291,20 @@ partitions and drops the old ones?
   24-hour window is always present.
 - Only one replica runs it at a time, guarded by a PostgreSQL advisory lock, so 2 or more replicas are safe (R-OPS-04).
 - No default partition. A default partition would catch stray rows but slows every new partition creation, because
-  PostgreSQL must check it. An event with a timestamp outside the created range is counted and dropped instead.
+  PostgreSQL must check it.
 
-**Failure.** If maintenance stops, inserts fail once the 6 hours of premade partitions run out. The consumer stops
-committing, Kafka keeps the events, and authorization is unaffected (R-AUTH-02). An alert fires when fewer than 3
-future partitions exist, well before that point.
+**Events outside the partitions.** The ingest service decides by event time against its own clock, not by whether a
+partition happens to exist:
+- Older than 24 hours, or more than 5 minutes in the future (a connector clock that is wrong): counted as rejected and
+  dropped. These events are outside the view anyway.
+- Inside the valid window but with no partition: the consumer stops without committing its Kafka offsets and raises an
+  alert. Kafka keeps the events, and nothing is lost. The consumer does not create partitions itself, because DDL in
+  the insert path takes locks on the parent table and races between replicas.
+
+**Failure.** If maintenance stops, current events reach the "no partition" case once the 6 premade hours run out. The
+consumer stops committing as above, Kafka keeps the events, and authorization is unaffected (R-AUTH-02). An alert fires
+when fewer than 3 future partitions exist, well before that point. The same job maintains the partitions of
+`instance_health` (section 2a).
 
 **Why not pg_partman by default.** The principle is to reuse maintained libraries, and pg_partman is the obvious
 candidate. Its cost here is the change to a shared production cluster, not the library itself. For one table with
@@ -251,6 +312,94 @@ hourly partitions, the hand-written job is small enough that the cluster change 
 
 **Revisit when.** The platform already runs pg_partman and pg_cron on this cluster (then use them, the cluster cost is
 already paid), or more partitioned tables are added (the hand-written job stops being small).
+
+### D-05 Capture shares the connector's event loop, so its cost is bounded and measured
+
+**Facts.** Node.js runs JavaScript on one thread. Work done "in the background", such as serializing events, still
+runs on the thread that handles authorizations, between requests. A JavaScript-only Kafka client also encodes and
+handles network replies on that thread, and keeps its own queue, which is a second buffer outside the 10,000-event
+limit. "Nothing can slow the authorization path" is therefore too strong without these measures.
+
+**Decision.**
+- Inside message processing, capture only copies the allowlisted fields into a preallocated buffer of 10,000 records.
+  No JSON, no network, no logging (R-AUTH-01).
+- A producer loop runs every 50 ms or every 500 events, serializes one batch, hands it to the client and yields to the
+  event loop before the next batch, so a backlog after a Kafka outage is drained in small steps.
+- The Kafka client must do its network work on native threads. Confluent's JavaScript client (built on librdkafka) is
+  the candidate, to verify in phase 3 for maintenance and Node.js support. Its queue is bounded too, so memory has two
+  known limits (R-AUTH-03).
+- Health events use a reserved slot, so a full buffer never hides the drop count (R-OPS-11).
+- Event-loop delay is measured with Node's `monitorEventLoopDelay`, capture on and off, at 150 and 750 TPS (R-LOAD-02).
+
+**Alternative.** Move serialization and the Kafka client into a worker thread. This isolates them from the event loop
+completely, at the cost of copying every record across threads and more code. Not chosen first.
+
+**Revisit when.** Event-loop delay or p99 authorization latency with capture on misses the R-AUTH-01 criterion. Then
+move the producer to a worker thread.
+
+## 2a. Data model
+
+All tables live in a separate schema, `ops_metrics`, with their own roles and connection pools (R-OPS-07).
+
+**`txn_event`**: one row per message processed. Partitioned by range on `event_time`, one partition per hour, kept 24
+hours (D-04).
+
+| Column | Type | Notes |
+|---|---|---|
+| `event_id` | uuid | Set at capture |
+| `event_time` | timestamptz | Set once at capture, when processing ends. Partition key |
+| `schema_version` | smallint | R-DATA-07 |
+| `tenant_id` | text, nullable | NULL for heartbeats and unroutable BINs (R-DATA-06) |
+| `vendor_id` | text | The source system. `unknown` if not known |
+| `instance_id` | text | Connector instance |
+| `mti` | char(4) | ISO 8583 message type, for example `0100`, `0200`, `0420`, `0800` |
+| `message_class` | text | Derived from the request's MTI: `authorization` (0100), `financial` (0200), `advice` (0120, 0220), `reversal` (0400, 0420), `network` (0800) (R-DATA-10) |
+| `family` | text, nullable | Purchase, withdrawal, deposit, transfer, payment |
+| `outcome_code` | text | Vendor's response code as received |
+| `outcome_class` | text | `approved`, `declined`, `system_error`, `format_error`, `timeout`, `unmapped` (R-DATA-05, R-DATA-08) |
+| `amount_minor`, `currency` | bigint, char(3), nullable | Amount in minor units |
+| `latency_ms` | integer, nullable | End-to-end processing time. For a timeout, the time until the timeout fired |
+| `ingested_at` | timestamptz | Set by ingest. Used to measure event-to-screen delay |
+
+Primary key `(event_id, event_time)` (R-DATA-03). Indexes on `(tenant_id, event_time)` and `(vendor_id, event_time)`;
+any others are added only if the phase 2 measurement shows a need, since an hourly partition holds only about 125,000
+rows. Row-level security: a tenant policy matching `tenant_id` to the transaction-scoped setting, an explicit platform
+policy, and `FORCE ROW LEVEL SECURITY` (R-SEC-02).
+
+**`instance_health`**: one row per health event: `instance_id`, `started_at`, `sent_at`, `captured_total`,
+`dropped_total`. Primary key `(instance_id, sent_at)`. Partitioned by hour like `txn_event`. A time bucket is covered
+when health events exist for it (R-VIEW-09). Drops for a period are the difference of `dropped_total` between two
+health events with the same `started_at` (R-OPS-11). Platform policy only.
+
+**`vendor_link`**: one row per vendor: `vendor_id`, `last_heartbeat_at`, `heartbeat_interval_s`. Updated by ingest
+for each heartbeat. The API derives up or down from it, and returns to a tenant user only its own vendor's status
+(R-VIEW-08, R-VIEW-10).
+
+**`source_registry`**: the expected `(tenant_id, vendor_id)` pairs with display names, seeded from configuration. It
+makes silent sources appear as zero lines (R-VIEW-05) and tells the API which vendor a tenant uses (R-VIEW-10).
+
+**`drilldown_audit`** (design only): user, scope, filters and time, written through the writer once per drill-down
+opened (R-SEC-04).
+
+**`txn_rollup_1m`** (only if the Q-02 rule triggers): per minute, tenant, vendor, message class, outcome class and
+family, a count and a latency histogram. Updated in the same transaction as the inserts, from the rows actually
+inserted (`INSERT ... ON CONFLICT DO NOTHING RETURNING`), so replays never double count.
+
+**Outcome mapping.** Each vendor's response codes map to an outcome class through a configuration file in the
+contract package (R-DATA-08). An unknown code maps to `unmapped`, which platform operators see, so a new vendor code
+is noticed rather than hidden.
+
+**Latency histogram.** 60 buckets spaced logarithmically from 1 ms to 30 s, each about 19% wider than the one before,
+so a percentile read from the histogram is within about 10% of the exact value. Histograms add up across minutes,
+tenants and vendors, which percentiles do not (R-DATA-04).
+
+**Page queries.** One page refresh runs about 5 queries, all scoped by row-level security:
+1. Counts per minute by outcome class, for the selected filters.
+2. Latency p50, p95 and p99. Two ways are measured in phase 2: exact `percentile_cont`, which PostgreSQL cannot run in
+   parallel, and a histogram computed on the fly with `width_bucket` and `GROUP BY`, which it can.
+3. Breakdowns by vendor, outcome class and family, and by tenant for platform operators.
+4. The transaction list for drill-down: 100 rows at a time, paged by `(event_time, event_id)`.
+5. Status: data age, coverage, vendor links and, for platform operators, drop counts.
 
 ## 3. Alternatives considered (whole approach)
 
@@ -285,6 +434,30 @@ Each step is taken only when its signal appears. Thresholds are starting points.
 
 | ID | Question | Depends on |
 |---|---|---|
-| Q-02 | Rollup grain, and whether rollups are needed | Phase 2 measurement, A-07 |
-| - | Kafka client library for Node.js. KafkaJS has had little maintenance recently; Confluent's JavaScript client is the candidate. Verify both | Phase 3 |
+| Q-02 | Whether rollups are needed. Rule fixed: if the full page misses 1 s p95 alone or with about 10 distinct views (R-VIEW-07), wide views use 1-minute rollups with latency histograms and drill-down reads events. Measure exact percentiles and on-the-fly histograms first | Phase 2 measurement, A-07 |
+| - | Kafka client library for Node.js: confirm Confluent's JavaScript client (D-05) and the state of KafkaJS | Phase 3 |
 | - | Confirm that TimescaleDB is not offered on Aurora before the summary repeats the claim in section 3 | Before the summary |
+
+## 6. Prototype slice
+
+Approved by Roberto after the design review. The slice follows one event from a simulated authorization to the
+screen, then breaks things on purpose: simulator, capture, Kafka, ingest, PostgreSQL, query API and one page, with a
+tenant / operator switch. Each requirement's mark is in the Slice column of `requirements.md`: 33 prototype, 4 part,
+11 design only.
+
+Notes:
+- One simulated connector instance, so a time bucket is either covered by health events or "no data" (R-VIEW-09).
+- The 1 s cache (R-LOAD-03) is built only if the phase 2 test with about 10 views misses R-VIEW-07.
+- Rollups are built only if the Q-02 rule triggers.
+- Incident buttons: vendor slowdown and vendor silent. The system-error spike is left out.
+- The quiet-flag baseline, the audit entry and the cache key need design only, no code, unless the cache is built.
+
+Tests that must run, with results in the README:
+1. Kafka stopped: authorizations unaffected, drops counted, the gap shows "no data" and not zero.
+2. Tenant A cannot read tenant B: 403 through the API, zero rows in a query without scope.
+3. Replayed events change no count.
+4. Full-page query time at 3 M rows, alone and with about 10 views, and event-to-screen delay.
+5. An event with a card number is rejected or stripped.
+6. 750 TPS burst: authorization latency and event-loop delay unaffected, recovery without manual action.
+
+If time runs out, cut in this order: extra charts, then incident buttons. The tests are never cut.

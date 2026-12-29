@@ -10,6 +10,8 @@ Design decisions are in `.kiro/specs/payments-ops-dashboard/design.md` (D-xx). T
 | 2026-12-29 11:27 | 1 Design | Kiro CLI | Auto (Kiro picks the model per request) | Requirements, and design decisions D-01 to D-03 |
 | 2026-12-29 14:16 | 1 Design | Kiro CLI | Claude Opus 5.5 | Switched so the remaining design work uses one known, stronger model. Starts at Q-05 |
 | 2026-12-29 14:47 | 1 Design (review) | Kiro CLI | Claude Opus 5.5 | Critical review of requirements and D-01 to D-03, which were written on Auto. Auto may have used the same model, so this is not a guaranteed independent review |
+| 2026-12-29 ~15:25 | 1 Design (independent review) | Claude Code | Claude Opus 5.6 | Independent review of requirements draft 3 and design draft 2 at commit bbc795b, against the brief. 15 findings and a proposed thin slice, in `docs/design-review.md`. A different model and tool from the one that wrote the design |
+| 2026-12-29 16:04 | 1 Design | Kiro CLI | Claude Opus 5.5 | Applied the accepted review findings to requirements draft 4 and design draft 3, and marked each requirement for the slice |
 
 ## How models are chosen
 
@@ -25,7 +27,7 @@ Times are approximate where the exact minute was not recorded. "Proposed by" is 
 | Time | ID | Decision | Proposed by | Decided by | Model |
 |---|---|---|---|---|---|
 | 11:41 | - | Phase 1 started. Requirements written before design, each with an ID, so decisions trace to requirements | Roberto | Roberto | Auto |
-| ~12:00 | - | Requirements rewritten in EARS syntax (stated preference) | Roberto | Roberto | Auto |
+| ~12:00 | - | Requirements rewritten in EARS syntax (a preference mentioned in an earlier interview, not stated in the brief) | Roberto | Roberto | Auto |
 | ~12:30 | A-06, A-07 | Keep the 5 s delay and 1 s query targets, recorded as assumptions to measure | Kiro | Roberto | Auto |
 | ~13:00 | A-09 | Financial-system compliance controls recorded as an assumption; the brief names no regime | Roberto | Roberto | Auto |
 | ~13:00 | R-OPS-01 | DynamoDB and other new data stores left out; listed as alternatives | Roberto | Roberto | Auto |
@@ -43,3 +45,28 @@ Times are approximate where the exact minute was not recorded. "Proposed by" is 
 | 15:07 | R-DATA-01 | "Source system" in the brief is the EFT vendor; the vendor field carries it | Kiro asked | Roberto | Claude Opus 5.5 |
 | 15:07 | - | Phase 1 ended. Design commit made | - | Roberto | Claude Opus 5.5 |
 | 15:15 | R-VIEW-01, A-06 | Keep 5 s at p95 and state about 6 s worst case. Budget recomputed by simulation with 1 s queries (matching A-07); a 3 s poll would miss p95 (about 5.3 s), confirming the 2 s poll | Kiro | Roberto | Claude Opus 5.5 |
+| ~15:30 | review | Independent design review in Claude Code (Claude Opus 5.6), 15 findings; all accepted, see the review section below | Roberto | Roberto | Claude Opus 5.6 |
+| 16:04 | slice | Thin slice approved: 33 requirements prototype, 4 part, 11 design only; tests 1 to 6 in design.md section 6 | Claude Code (review) | Roberto | Claude Opus 5.5 |
+
+## Independent design review (Claude Code, Claude Opus 5.6)
+
+Source: `docs/design-review.md`. Kiro commented on each finding; Roberto decided. All 15 findings were accepted.
+No finding was rejected outright; where a finding offered options, the rejected option is listed.
+
+| # | Finding | Decision | Change made | Rejected option or refinement |
+|---|---|---|---|---|
+| 1 | A pipeline failure looks like a traffic drop | Accepted | Health event every 5 s through the topic (R-OPS-11); "no data" for uncovered buckets (R-VIEW-09); data age from ingested events (R-VIEW-06) | Refinement: cumulative counters with instance start time; coverage judged per instance in the design, one instance in the prototype |
+| 2 | Failures with no response are never captured | Accepted | Capture when processing of any message ends (R-AUTH-03); timeout outcome class (R-DATA-05) | Refinement: a crash still leaves no event, stated in A-05 |
+| 3 | D-04 contradicts itself about events outside partitions | Accepted | Rule by event time against the clock: too old or over 5 min in the future is counted and dropped; in window with no partition, the consumer stops without committing and alerts | Rejected: creating partitions from the insert path (DDL locks, races between replicas) |
+| 4 | The central decision has no record, and there is no data model | Accepted | D-00 (Kafka plus individual events in PostgreSQL, with costs) and section 2a (tables, indexes, mapping, histogram, page queries) | - |
+| 5 | Filters miss attributes the brief names | Accepted | Filters on family, outcome code, minimum latency; breakdowns by family and by tenant for operators (R-VIEW-02, R-VIEW-04) | Amount filter left out as a scope decision |
+| 6 | Two audiences treated as an access rule, not two views | Accepted (Roberto's decision) | R-VIEW-10 | Refinement: tenants see a derived vendor status, never heartbeat rows, and do see the "no data" marker |
+| 7 | One fast query does not prove the main claim | Accepted | R-VIEW-07 and A-07 now cover the full page, alone and with about 10 views; rollup rule fixed before measuring (Q-02) | Addition: also measure on-the-fly histograms with `width_bucket`, which PostgreSQL can run in parallel |
+| 8 | Node.js "background" work shares the authorization thread | Accepted | D-05; R-AUTH-01 and R-AUTH-03 bound both buffers and require a client with native network threads; event-loop delay in the burst test | Alternative recorded: worker thread, if the criterion is missed |
+| 9 | The load test does not reach 150 TPS | Accepted | 4 tenants at 15 TPS and 46 at 2 TPS, about 152 TPS (R-LOAD-01, A-10, D-02) | - |
+| 10 | The quiet flag clears itself | Accepted | Baseline fixed at the hour before the silence (A-14) | - |
+| 11 | The audit entry has nowhere to go | Accepted | Written through the writer, once per drill-down opened (R-SEC-04) | - |
+| 12 | Isolation rule and its test disagree | Accepted | 403 and a log entry when a tenant user names another tenant (R-SEC-01) | Refinement: a request naming its own tenant is answered normally |
+| 13 | The poll timer needs a definition | Accepted | Interval measured from request start; skip a tick rather than overlap (D-03) | - |
+| 14 | The cache can miss every time | Accepted | Key on the relative range; timestamps computed at fill, aligned to the minute (D-03, R-LOAD-03) | - |
+| 15 | The consumer's host is not named | Accepted | Own deployment of an existing codebase, never in the connector process (R-OPS-04, R-OPS-02) | - |
