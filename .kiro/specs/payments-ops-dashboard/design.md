@@ -160,10 +160,18 @@ not needed. Then switch to no key, which gives up locality.
 
 **Question.** How does the page get new data: repeated requests (polling) or a channel the server pushes on?
 
-**Delay.** Worst case for polling, from A-06: producer 0.1 s + consumer batch 1.0 s + insert 0.2 s + poll interval
-2.0 s + cache window 1.0 s + query 0.5 s, about 4.8 s, inside the 5 s target of R-VIEW-01. The cache window counts,
-because a cached answer can be up to 1 s old. A 3 s poll with the same cache would reach about 5.8 s. The typical
-delay is about 2.5 s.
+**Delay.** R-VIEW-01 sets 5 s at p95. From A-06, with queries taking up to 1 s, the waits for the consumer batch
+(0-1 s), the poll (0-2 s) and the cache age (0-1 s) are random and rarely all at their maximum. A simulation of the
+budget gives:
+
+| Poll interval | Median | p95 | Worst case |
+|---|---|---|---|
+| 2 s | about 3.3 s | about 4.5 s | about 5.3 s |
+| 3 s | about 3.8 s | about 5.3 s | about 6.3 s |
+
+A 2 s poll meets the target with about 0.5 s of margin. A 3 s poll would miss it once queries take 1 s. The cache
+window counts, because a cached answer can be up to 1 s old. The stated worst case is about 6 s, allowing for reader
+lag and network time.
 
 | Criterion | Polling every 2 s | Server-sent events | WebSockets | Long polling |
 |---|---|---|---|---|
@@ -171,18 +179,18 @@ delay is about 2.5 s.
 | Load balancer and session | Normal requests | Idle timeouts need keep-alive messages. A session that expires mid-stream needs handling | Needs upgrade support and keep-alive. Same session issue | Requests held open up to a timeout |
 | Tenant scope (R-SEC-01) | Checked on every request | Checked at connect, and again when the session or filters change | Same as server-sent events | Checked on every request |
 | Query load (R-LOAD-03) | One answer per distinct view per instance per second, through the cache | Server must compute updates per distinct view anyway | Same | Same as polling, plus held connections |
-| Typical delay | About 2.5 s | About 1.5 s | About 1.5 s | About 1.5 s |
+| Typical delay | About 3 s | About 1.5 s | About 1.5 s | About 1.5 s |
 | Code | A timer and a fetch | Streaming handler, reconnect and backfill | Two-way protocol, reconnect and backfill. Two-way is not needed | Hold-and-release logic on the server |
 
 **Polling, pros and cons**
 - Pros: stateless, so any instance can answer and restarts are harmless. Plain requests work with the existing load
   balancer, session handling and the tenant check on every call. Identical requests share a cache entry. The code is
   a timer and a fetch.
-- Cons: the delay is about 1 s longer than a push channel. Polls repeat work even when little has changed. The page
+- Cons: the delay is about 1.5 s longer than a push channel. Polls repeat work even when little has changed. The page
   cannot react faster than the interval.
 
 **Server-sent events, pros and cons**
-- Pros: new data reaches the page about 1 s sooner. No requests are wasted when nothing happens. The server decides
+- Pros: new data reaches the page about 1.5 s sooner. No requests are wasted when nothing happens. The server decides
   when to send, for example only after a batch commits.
 - Cons: every deploy or restart drops its streams and viewers reconnect together. Keep-alive messages are needed for
   load balancer idle timeouts. A session that expires mid-stream and a change of filters need explicit handling.

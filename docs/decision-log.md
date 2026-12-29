@@ -42,3 +42,4 @@ Times are approximate where the exact minute was not recorded. "Proposed by" is 
 | 15:07 | R-DATA-02 | No BIN captured, not even for unroutable events; existing authorized tools are used instead | Kiro asked | Roberto | Claude Opus 5.5 |
 | 15:07 | R-DATA-01 | "Source system" in the brief is the EFT vendor; the vendor field carries it | Kiro asked | Roberto | Claude Opus 5.5 |
 | 15:07 | - | Phase 1 ended. Design commit made | - | Roberto | Claude Opus 5.5 |
+| 15:15 | R-VIEW-01, A-06 | Keep 5 s at p95 and state about 6 s worst case. Budget recomputed by simulation with 1 s queries (matching A-07); a 3 s poll would miss p95 (about 5.3 s), confirming the 2 s poll | Kiro | Roberto | Claude Opus 5.5 |
