@@ -30,6 +30,8 @@ minutes at the end of each phase and they are recorded here as he states them.
 |---|---|---|
 | Setup and planning on Monday 2026-12-28, 1 Design and 2 Measurement (including the three reviews) | About 6 hours in total, which includes Monday's setup and planning | Estimated by Roberto from the session timestamps, excluding unattended AI runs |
 | 3 Plan | About 14 minutes | Roberto's own figure, given at the end of phase 3 (first said 10, corrected to 14) |
+| 4 Build, tasks 1 to 5 | 13 minutes | Roberto's own figure, given after task 5. The same message also said "[10]", which looks like an unfilled placeholder; 13 is recorded and waits for his confirmation |
+| 4 Build, tasks 6 to 8 and the fixes | To be given by Roberto when this stop is reviewed | Roberto's own figure |
 
 ## How models are chosen
 
@@ -211,3 +213,22 @@ live traffic reached the screen. Test results are in the commit messages and the
 | The first page-level rollup checks on live data compared two reads one after the other while ingest was writing the current minute (99,416 against 99,417) | 4 false failures | The comparison windows now end at the last minute finished 10 s ago |
 | A malformed session cookie in the console's proxy fell back to the platform role | A bad cookie widened access | An invalid cookie now gets 401. Only a missing cookie opens as platform operator, for the demo |
 | Coverage for tenants was judged on the partition the tenant id hashes to, but the prototype's health events all land on one partition | Tenants would have seen wrong coverage | Coverage and data age are judged on all health events for tenants too (the prototype note of R-VIEW-09). This changes the tenant page's coverage query from phase 2, so tenant first-load times need measuring again in test 4 |
+
+### Fixes, tasks 6 to 8, formatting (Kiro CLI, Claude Sonnet 5.5, 19:59 to about 20:40)
+
+Roberto's brief after task 5: six fixes in one commit, then tasks 6 to 8 with a commit each, then Prettier in its own commit. Stopped before
+tasks 9 and 10.
+
+| Time | Item | What happened | Taken by |
+|---|---|---|---|
+| 20:10 | Fixes (5bff296) | Simulator rate configurable, default 46 TPS from the end of the history (`start.sh` writes `SIM_TPS`); the current minute drawn lighter as "in progress", not judged for its first 15 s of health events; percentiles interpolated in the bucket in one shared function (mean error 0.6% against 5.1% for the bucket middle, worst 3.4% against 8.8%, 12 cases); bars from the zero line, vendors by name, footer text; ingest checks message and outcome class when parsing, retries a refused batch event by event, skips and counts the bad ones, retries only connection and availability errors; the exact, hist and wide variants, `BENCH_` settings and the accuracy, plans, serial and run-batch scripts removed | Kiro, as Roberto asked |
+| 20:10 | Choice | An error that is neither bad data nor an availability problem (a missing table, a permission) stops the consumer without committing and alerts, like a missing partition. Retrying it forever would hide it and skipping would lose data | Kiro, to confirm |
+| 20:10 | Choice | The harness lifts the API role's 5 s statement timeout through a connection option, so none of it is in the product code | Kiro |
+| 20:10 | Choice | Write tests run against a scratch database (`ops_scratch`) in the product server, never the demo data or the benchmark database. Tests that need it skip unless `SCRATCH_DB` is set | Kiro |
+| 20:15 | Task 6 (8d8b1bf) | Breakdown tables for vendors, families and tenants: volume, approval and failure rate for the last 5 minutes and the window, p95 of the last 5 minutes for vendors and tenants, sort by any column; message types; operator pipeline panel (dropped events, instance health, unroutable traffic) | Kiro |
+| 20:21 | Task 7 (300571d) | Filters on tenant, vendor, message type, family, outcome class, response code, minimum latency and time range, in the URL and as removable chips. A click on a breakdown row filters and lists its transactions; a click on a chart segment lists that outcome class in that bucket's minutes. `/transactions` pages by (event_time, event_id) | Kiro |
+| 20:21 | Choice | The time range is a choice of last hour, 6 hours or 24 hours, not free dates: it keeps the rolling window the polling is built on. Any other range would need a fixed window, with no polls | Kiro, to confirm |
+| 20:28 | Task 8 (14f996c) | Simulated vendor slowdown: simulator control port, `/incident` in the query API (403 for tenants, logged), operator panel with a red banner while it runs | Kiro |
+| 20:28 | Demo result | Banner 0.2 s after the click. The p95 of the slowed vendor in the 5-minute breakdown doubled after 27.9 s, not within 5 s: the p95 of a 5-minute window cannot move faster than the share of slow requests in it allows. Sorted first by p95 at the same moment. One click on its row and a latency filter reach its slow transactions | Kiro |
+| 20:32 | Mistake and fix (d62c5bf) | I committed task 8 after running the task 7 browser check in the same command and not reading its "2 failed". The failures were real: after a filter change the list showed the previous filter's rows under the new chips until the new data arrived. Fixed in its own commit, three clean runs after | Kiro |
+| ~20:40 | Formatting | Prettier 3.10.3 at 120 columns on contract, capture, ingest, api, console, simulator and scripts (57 files), in its own commit; all tests and checks run again after it | Kiro, as Roberto asked |

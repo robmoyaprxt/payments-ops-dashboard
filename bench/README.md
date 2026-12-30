@@ -37,3 +37,21 @@ npm run partcheck    # partition upkeep as the ingest role: allowlist, 24 h guar
 
 The phase 2 results (`results/`, `results/b4/` to `results/b6/`, `docs/measurements.md`) came from the earlier 24-hour polling loop and the
 experiment variants, which the harness no longer runs.
+
+## Write tests against a scratch database
+
+The write commands and `ingest/src/write.test.ts` must not touch the demo data or the benchmark database. They run against a scratch
+database in the product's PostgreSQL server (about 1 minute to create):
+
+```
+set -a; . ../.env; set +a
+P() { docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 -q "$@"; }   # from the repository root
+P -d ops -c "DROP DATABASE IF EXISTS ops_scratch" -c "CREATE DATABASE ops_scratch"
+P -d ops_scratch -v owner_pw="$OWNER_PW" -v writer_pw="$WRITER_PW" -v api_pw="$API_PW" < db/schema/000_roles.sql
+for f in 001_tables 002_rls_and_views 003_partitions 004_rollup; do P -d ops_scratch < db/schema/$f.sql; done
+P -d ops_scratch -v total_rows=100000 -v seed=0.42 < db/seed/seed.sql
+P -d ops_scratch < db/seed/backfill_rollup.sql
+# then
+BENCH_ENV_FILE=../.env BENCH_DB_PORT=55433 BENCH_DB_NAME=ops_scratch node src/cli.ts deltacheck     # also partcheck, page, soak
+SCRATCH_DB=ops_scratch npm test                                                                    # from the repository root
+```
