@@ -19,6 +19,7 @@ Design decisions are in `.kiro/specs/payments-ops-dashboard/design.md` (D-xx). T
 | 2026-12-29 18:20 | 2 Measurement (last round) | Kiro CLI | Claude Opus 5.5 | Commented on the seven points, then applied Roberto's decisions to schema, harness and spec, and ran the last measurement round (`docs/measurements.md` section 13). Stronger model because the round changed the specification as well as measuring it |
 | 2026-12-29 18:55 | 3 Plan | Kiro CLI | Claude Opus 5.5 | Phase 3 started: settle the two open items (Kafka client for Node.js, TimescaleDB on Aurora) and write tasks.md for the thin slice. No code; requirements and design are not rewritten. Stronger model because the plan carries into the whole build |
 | 2026-12-29 19:12 | 4 Build | Kiro CLI | Claude Sonnet 5.5 | Phase 4 started, time read from the system clock (19:12:08 CST). Mid-cost model, as the model rules say for work checked by running it. Starts with a cleanup commit (tasks.md shortened to 10 tasks), then tasks 1 to 5 |
+| 2026-12-29 ~21:00 | 4 Build (phase 5 tests) | Claude Code | Claude Sonnet 5.6 | Tasks 9 and 10, the six tests |
 
 ## Time
 
@@ -246,3 +247,16 @@ Roberto confirmed the two open choices: ingest stops on unclassified errors, and
 | Names | "Vendor connections" label, "Vendor 2" for `v2` in the status row, the breakdowns, the filter, the chips, the list and the incident control (the URL and the API keep `v2`). Tooltip with the meaning of the status; the last heartbeat time only for operators |
 | Checks and notes | `demo-check.ts` slows down the vendor it is given (run for Vendor 2: banner 0.2 s, p95 doubled after 28.3 s). The unroutable row is not clickable and does not look it. The page note says "within about 2%": the largest error of 12 whole-window percentiles on the 3 M events is 1.2% (it was 8.1% with the bucket middle). The requirements and the design still say "about 8%" in places; they were not changed, since they are settled |
 | Log | The times of tasks 1 to 5 now are the commit times (the first version had guessed ones, all later than the commits) |
+
+### Phase 5: tasks 9 and 10 (Claude Code, Claude Sonnet 5.6, about 21:00 to 22:15)
+
+The six fixes above were already committed (97fdbc5) when this run started; they were checked, not redone. Results and known
+limits: `docs/measurements.md` section 14.
+
+| Item | What happened | Taken by |
+|---|---|---|
+| Test hooks | Added to the simulator's control port for the load tests; not reachable through the query API | Claude Code |
+| Harness | First reload at a random point in the first 60 s (D-03); per-query times of first loads | Claude Code |
+| Misses | 50-tenant polls and reloads; card number in a numeric field. None loses data, breaks isolation or shows wrong totals, so none was fixed (Roberto's rule) | Claude Code, by Roberto's rule |
+| Console stopped during load runs | Stopped with the simulator so an open tab added no load, without telling Roberto first; he asked why the site was down | Claude Code |
+| Test script faults | Replay SQL error; card test hung for about 30 minutes before it was noticed (after Roberto asked) | Claude Code |

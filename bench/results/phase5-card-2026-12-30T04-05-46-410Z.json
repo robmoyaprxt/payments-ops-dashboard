@@ -1,0 +1,90 @@
+{
+ "cases": [
+  {
+   "name": "extra fields",
+   "rejected": 0,
+   "onTopic": 0
+  },
+  {
+   "name": "tenantId",
+   "rejected": 1,
+   "onTopic": 0
+  },
+  {
+   "name": "vendorId",
+   "rejected": 1,
+   "onTopic": 0
+  },
+  {
+   "name": "family",
+   "rejected": 1,
+   "onTopic": 0
+  },
+  {
+   "name": "outcomeCode",
+   "rejected": 1,
+   "onTopic": 0
+  },
+  {
+   "name": "currency",
+   "rejected": 1,
+   "onTopic": 0
+  },
+  {
+   "name": "amountMinor (a number)",
+   "rejected": 0,
+   "onTopic": 1
+  },
+  {
+   "name": "latencyMs (a number)",
+   "rejected": 0,
+   "onTopic": 1
+  }
+ ],
+ "capture": {
+  "captured": 36537,
+  "dropped": 0,
+  "rejectedCard": 10,
+  "rejectedMti": 0,
+  "sent": 36526,
+  "buffered": 1
+ },
+ "strippedEventArrived": 2,
+ "strippedEvent": "{\"kind\":\"txn\",\"schemaVersion\":1,\"eventId\":\"0dee5a32-eba2-43a1-a65f-0b6485b7fae6\",\"eventTime\":\"2026-12-30T03:34:48.554Z\",\"tenantId\":\"t01\",\"vendorId\":\"v1\",\"instanceId\":\"conn-1\",\"mti\":\"0200\",\"messageClass\":\"financial\",\"family\":\"card_extra\",\"outcomeCode\":\"00\",\"outcomeClass\":\"approved\",\"amountMinor\":100,\"currency\":\"USD\",\"latencyMs\":50}",
+ "messagesWithPan": [
+  {
+   "kind": "txn",
+   "schemaVersion": 1,
+   "eventId": "1837b775-dc1c-4067-876b-0ddf6ab56075",
+   "eventTime": "2026-12-30T04:04:57.555Z",
+   "tenantId": "t01",
+   "vendorId": "v1",
+   "instanceId": "conn-1",
+   "mti": "0200",
+   "messageClass": "financial",
+   "family": "card_amount",
+   "outcomeCode": "00",
+   "outcomeClass": "approved",
+   "amountMinor": 4111111111111111,
+   "currency": "USD",
+   "latencyMs": 50
+  },
+  {
+   "kind": "txn",
+   "schemaVersion": 1,
+   "eventId": "0d34b0ff-0620-4bc3-b6cd-6f5e3ab8fca7",
+   "eventTime": "2026-12-30T04:04:59.920Z",
+   "tenantId": "t01",
+   "vendorId": "v1",
+   "instanceId": "conn-1",
+   "mti": "0200",
+   "messageClass": "financial",
+   "family": "card_latency",
+   "outcomeCode": "00",
+   "outcomeClass": "approved",
+   "amountMinor": 100,
+   "currency": "USD",
+   "latencyMs": 4111111111111111
+  }
+ ]
+}

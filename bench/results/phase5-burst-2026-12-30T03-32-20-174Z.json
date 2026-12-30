@@ -1,0 +1,129 @@
+{
+ "captureOff": {
+  "s": {
+   "seconds": 61.680304268999954,
+   "handled": 46478,
+   "addedMs": {
+    "p50": 0.18,
+    "p99": 1.181,
+    "max": 29.295
+   },
+   "latencyMs": {
+    "p50": 87.295,
+    "p99": 393.983
+   },
+   "loopDelayMs": {
+    "p50": 0.292031,
+    "p99": 1.180863,
+    "max": 28.882111
+   },
+   "capture": {
+    "captured": 88475,
+    "dropped": 9373,
+    "rejectedCard": 0,
+    "rejectedMti": 0,
+    "sent": 88475,
+    "buffered": 0
+   }
+  },
+  "from": 1798601320048,
+  "to": 1798601382530,
+  "lagBefore": 0,
+  "lagDuring": 0
+ },
+ "captureOn": {
+  "s": {
+   "seconds": 61.72691894100001,
+   "handled": 46303,
+   "addedMs": {
+    "p50": 0.167,
+    "p99": 1.243,
+    "max": 27.759
+   },
+   "latencyMs": {
+    "p50": 87.551,
+    "p99": 381.695
+   },
+   "loopDelayMs": {
+    "p50": 0.177343,
+    "p99": 1.217727,
+    "max": 26.080447
+   },
+   "capture": {
+    "captured": 139794,
+    "dropped": 9373,
+    "rejectedCard": 0,
+    "rejectedMti": 0,
+    "sent": 139786,
+    "buffered": 2
+   }
+  },
+  "from": 1798601414681,
+  "to": 1798601477336,
+  "lagBefore": 173,
+  "lagDuring": 286
+ },
+ "droppedInBurst": 0,
+ "after": [
+  {
+   "secondsAfter": 2,
+   "lag": 112,
+   "buffered": 0,
+   "dataAgeMs": 2201
+  },
+  {
+   "secondsAfter": 9,
+   "lag": 98,
+   "buffered": 0,
+   "dataAgeMs": 4210
+  },
+  {
+   "secondsAfter": 16,
+   "lag": 90,
+   "buffered": 0,
+   "dataAgeMs": 1109
+  },
+  {
+   "secondsAfter": 23,
+   "lag": 84,
+   "buffered": 1,
+   "dataAgeMs": 3076
+  },
+  {
+   "secondsAfter": 30,
+   "lag": 221,
+   "buffered": 7,
+   "dataAgeMs": 5002
+  },
+  {
+   "secondsAfter": 37,
+   "lag": 86,
+   "buffered": 2,
+   "dataAgeMs": 1905
+  },
+  {
+   "secondsAfter": 44,
+   "lag": 60,
+   "buffered": 1,
+   "dataAgeMs": 4141
+  },
+  {
+   "secondsAfter": 51,
+   "lag": 83,
+   "buffered": 10,
+   "dataAgeMs": 1033
+  },
+  {
+   "secondsAfter": 58,
+   "lag": 205,
+   "buffered": 0,
+   "dataAgeMs": 3030
+  }
+ ],
+ "insertDelaySeconds": {
+  "events": 46777,
+  "p50": 0.208372,
+  "p95": 0.372354,
+  "max": 1.058541
+ }
+}

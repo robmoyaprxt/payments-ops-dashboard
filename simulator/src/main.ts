@@ -12,14 +12,67 @@ import { createControl } from './control.ts';
 
 const brokers = process.env.KAFKA_BROKERS ?? 'localhost:59092';
 const instanceId = process.env.INSTANCE_ID ?? 'conn-1';
-const captureOn = (process.env.CAPTURE ?? 'on') !== 'off';
-const tps = Number(process.env.TPS) > 0 ? Number(process.env.TPS) : PEAK_TPS;
+let captureOn = (process.env.CAPTURE ?? 'on') !== 'off';
+let tps = Number(process.env.TPS) > 0 ? Number(process.env.TPS) : PEAK_TPS;
 
-const control = createControl(); // the simulated-incident control: reached through the query API only
-control.server.listen(Number(process.env.CONTROL_PORT ?? 4200), '0.0.0.0');
 const { sink } = createKafkaSink(brokers, 'txn-metrics');
 const capture = new Capture({ instanceId, sink, enabled: captureOn });
 capture.start();
+
+// Whole-run figures for the load tests: the 10 s log lines below cannot give a percentile of a whole run.
+const run = {
+  since: performance.now(),
+  handled: 0,
+  added: createHistogram(), // microseconds a decision took beyond its own latency, capture included
+  total: createHistogram(), // microseconds from the start of a decision until it was handed to capture
+  loop: monitorEventLoopDelay({ resolution: 5 }),
+};
+run.loop.enable();
+
+// The simulated-incident control (reached through the query API only) and the load-test hooks (compose network only).
+const control = createControl({
+  load: (o) => {
+    if (typeof o.tps === 'number' && o.tps >= 0 && o.tps <= 2000) tps = o.tps;
+    if (typeof o.capture === 'boolean') capture.setEnabled((captureOn = o.capture));
+    return { tps, capture: captureOn };
+  },
+  stats: () => {
+    const p = (h: typeof run.added, q: number) => h.percentile(q) / 1000;
+    const loopMs = (ns: number) => Math.max(0, ns - RES_NS) / 1e6;
+    return {
+      seconds: (performance.now() - run.since) / 1000,
+      handled: run.handled,
+      addedMs: { p50: p(run.added, 50), p99: p(run.added, 99), max: run.added.max / 1000 },
+      latencyMs: { p50: p(run.total, 50), p99: p(run.total, 99) },
+      loopDelayMs: {
+        p50: loopMs(run.loop.percentile(50)),
+        p99: loopMs(run.loop.percentile(99)),
+        max: loopMs(run.loop.max),
+      },
+      capture: capture.stats(),
+    };
+  },
+  reset: () => {
+    run.since = performance.now();
+    run.handled = 0;
+    run.added.reset();
+    run.total.reset();
+    run.loop.reset();
+  },
+  mark: (fields) =>
+    capture.record({
+      tenantId: 't01',
+      vendorId: 'v1',
+      mti: '0200',
+      family: 'marker',
+      outcomeCode: '00',
+      amountMinor: 100,
+      currency: 'USD',
+      latencyMs: 50,
+      ...fields,
+    } as Parameters<Capture['record']>[0]),
+});
+control.server.listen(Number(process.env.CONTROL_PORT ?? 4200), '0.0.0.0');
 
 const loop = monitorEventLoopDelay({ resolution: 5 });
 loop.enable();
@@ -35,8 +88,12 @@ async function decide(): Promise<void> {
   late.record(Math.max(1, Math.round((performance.now() - t0 - latencyMs) * 1000))); // how late the event loop let it finish
   const c0 = performance.now();
   capture.record(msg); // processing has ended: hand the event to capture
-  cost.record(Math.max(1, Math.round((performance.now() - c0) * 1000)));
+  const done = performance.now();
+  cost.record(Math.max(1, Math.round((done - c0) * 1000)));
   handled++;
+  run.added.record(Math.max(1, Math.round((done - t0 - latencyMs) * 1000)));
+  run.total.record(Math.max(1, Math.round((done - t0) * 1000)));
+  run.handled++;
 }
 
 let last = performance.now();

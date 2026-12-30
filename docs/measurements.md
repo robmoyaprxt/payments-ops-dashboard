@@ -331,3 +331,50 @@ From section 9 and this round's `rollupcheck`:
 - A first load with any filter other than tenant or vendor takes 1.3 to 2.2 s for the operator (accepted exception).
 - Breakdowns' "24 h" figures and late events wait up to about 70 s for the next reload (R-VIEW-01, by design).
 - Everything in section 10 still applies: unknown Aurora instance class, data in memory, one client process, no pipeline.
+
+## 14. Phase 5: the six tests on the built pipeline
+
+Run 2026-12-29, 21:05 to 22:06 US Central, by Claude Code (Claude Sonnet 5.6). Targets unchanged. One run per test.
+Product database (PostgreSQL 17, 4 CPUs, 3 GB, `shared_buffers` 768 MB), 3.0 M seeded events, on the same laptop as phase 2.
+Phase 2 used the benchmark database (4 CPUs, 6 GB, 1,536 MB), so the two are not a like-for-like comparison.
+
+| Test | Target | Result (phase 2 in brackets) | Met or missed |
+|---|---|---|---|
+| 1. Kafka stopped 2 min | Added authorization p99 within 1 ms of the run with Kafka up | 1.51 ms down, 1.54 ms up | Met |
+| 1. Kafka stopped 2 min | Drops counted; outage "no data", then "partial", never zero; vendors unknown | 9,373 dropped and counted; all 51,717 accepted events stored; as targeted | Met |
+| 2. Tenant isolation | 403 and a log line; no rows without a scope | As targeted; 0 rows on 7 tables | Met |
+| 3. Replay | No count changes | 94,312 messages read again, no row changed | Met |
+| 4. First load, tenant or vendor filters | p95 under 1 s | 0.47 to 0.77 s (0.17 to 0.56 s) | Met |
+| 4. Poll, one viewer | p95 under 250 ms | 28 to 44 ms (26 to 46 ms) | Met |
+| 4. 10 views polling | Poll p95 under 1 s, under 1% skipped | 66 ms, 0% (60 ms, 0%) | Met |
+| 4. 50 tenants polling | Poll p95 under 1 s, under 1% skipped | 2.18 s, 15.5% (1.5 s, 1.74%) | **Missed** |
+| 4. 50 tenants, reloads | No query at 5 s or more | 8 of 49, slowest reload 15.7 s (0, 2.7 s) | **Missed** |
+| 4. Event to screen (A-06) | p95 at most 5 s | p50 1.6 s, p95 2.7 s, max 3.0 s, 100 events (not measured) | Met |
+| 5. Card number in an extra or text field | Stripped or rejected before Kafka | Extra fields stripped; 5 text fields rejected | Met |
+| 5. Card number in a numeric field | Stripped or rejected before Kafka | Reached Kafka from `amountMinor` and `latencyMs` | **Missed** |
+| 6. 750 TPS for 60 s | Added p99 and loop-delay p99 within 1 ms of capture off | 1.24 against 1.18 ms; 1.22 against 1.18 ms; 0 drops | Met |
+| 6. 750 TPS for 60 s | Lag returns to normal without action | Lag 112 messages 2 s after (173 before) | Met |
+
+### Known limits
+
+| Limit | Likely cause | Confirmed? |
+|---|---|---|
+| A card number sent as a number (`amountMinor`, `latencyMs`) is not detected. From `amountMinor` it is stored and listed as an amount; from `latencyMs` the database refuses the event | The card guard in `capture/src/capture.ts` checks the text fields only | Confirmed (code and test) |
+| 50 tenants opening within 2 s: polls and reloads miss. First loads p50 13.3 s, max 23 s; 47 of 50 had a query at 5 s or more | The database is out of CPU: the first loads outlast the 10 s warm-up and run into the measured minute | Not confirmed (CPU was not recorded) |
+| 10 views opening within 2 s: first loads p50 5.0 s, max 5.7 s (2.1 s, 3.3 s); 5 of 10 had a query at 5 s or more. The API's 5 s timeout would fail these, and the page would retry | Same, with the coverage query (`q5`) the slowest | `q5` slowest: confirmed. CPU: not confirmed |
+| One tenant's first load is slower than in phase 2 (p95 0.47 to 0.77 s against 0.17 to 0.19 s), still under 1 s | The coverage query takes 0.27 s alone and is the slowest query of the load. It now reads all partitions for a tenant (phase 4), and the container is smaller | Slowest query: confirmed. Why it grew: not confirmed |
+| Operator first load filtered by family, outcome or latency: p95 1.5 to 2.7 s (accepted exception, R-VIEW-07) | Reads events, not rollups (Q-02 rule) | Confirmed in phase 2 |
+
+### How it was run
+
+- **Test 4:** `npm run page`, `soak` and `soak:tenants` in `bench/` (`tasks.md` still uses the older `:rollup` names), simulator
+  and console stopped, the harness's statement timeout lifted to 60 s. The harness now schedules the first reload as the
+  console does (D-03) and records each query's time in first loads.
+- **Tests 1, 3, 5, 6 and event to screen:** `scripts/phase5.ts`, raw results in `bench/results/phase5-*`. Test hooks were added
+  to the simulator's control port (rate and capture switches, percentiles of a whole run, marked events). The query API does
+  not pass them on.
+- **Authorization latency** is the time a simulated decision takes beyond its own random latency. The total p99 (391 ms up,
+  388 ms down) is set by that random draw and cannot resolve 1 ms.
+- **Faults in the test scripts:** the replay script crashed on an SQL error before it reset any offsets, so it ran after the
+  fix. The card script hung, because health events kept its topic reader open, and was run again. Its console line
+  "arrived without them: NO" counted the event of both runs; neither holds the number.

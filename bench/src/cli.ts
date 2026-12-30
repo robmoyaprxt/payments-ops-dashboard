@@ -254,7 +254,8 @@ async function rollupcheck() {
 //   - open at a random moment in the first 2 s: a full load (24 hours);
 //   - then a poll every 2 s (10 % jitter, measured from the start of each request; a tick is skipped while the previous
 //     poll is still running): the last 5 minutes, which replace those minutes in what the viewer holds;
-//   - and a full reload every 60 s (10 % jitter) from the open, in the background: polls go on during a reload, and a
+//   - and a full reload in the background, the first at a random point in the 60 s after the first load (D-03), then every
+//     60 s (10 % jitter): polls go on during a reload, and a
 //     reload never overwrites minutes a newer poll has written (ViewState). A reload is skipped if one is still running.
 // The writer inserts rows per second, with the rollups, in one transaction a second. No cache (R-LOAD-03 rule).
 // --set mixed: the 10 phase 2 views. --set tenants: 50 tenants, no filter.
@@ -265,7 +266,7 @@ async function soak() {
   const rps = Number(flag('rps', '150')), poolSize = Number(flag('pool', '20'));
   const reloadMs = Number(flag('reload-ms', '60000'));
   const views = set === 'tenants' ? tenantViews : soakViews;
-  const pool = makePool('api', poolSize);
+  const pool = makePool('api', poolSize, Number(flag('timeout-ms', '60000'))); // a slow query shows its time; 5 s is counted below
   const stopTicker = startHealthTicker(writer, await seedStartedAt());
   const w = startWriter(writer, rps);
   const before = await windowInfo();
@@ -273,9 +274,9 @@ async function soak() {
   const t0 = performance.now();
   const measured = () => performance.now() - t0 > warm * 1000;
   let seq = 0;
-  type S = { first: number[]; polls: number[]; pollSkipped: number; pollErrors: number; reloads: number[]; reloadSlowest: number[]; reloadSkipped: number;
+  type S = { firstParts: Record<string, number>; first: number[]; polls: number[]; pollSkipped: number; pollErrors: number; reloads: number[]; reloadSlowest: number[]; reloadSkipped: number;
              reloadErrors: number; errSample: string; fullBytes: number[]; fullGzip: number[]; pollBytes: number[] };
-  const stats: S[] = views.map(() => ({ first: [], polls: [], pollSkipped: 0, pollErrors: 0, reloads: [], reloadSlowest: [], reloadSkipped: 0, reloadErrors: 0, errSample: '', fullBytes: [], fullGzip: [], pollBytes: [] }));
+  const stats: S[] = views.map(() => ({ firstParts: {}, first: [], polls: [], pollSkipped: 0, pollErrors: 0, reloads: [], reloadSlowest: [], reloadSkipped: 0, reloadErrors: 0, errSample: '', fullBytes: [], fullGzip: [], pollBytes: [] }));
   let running = true;
   const timers: ReturnType<typeof setTimeout>[] = [];
   const later = (f: () => void, msDelay: number) => { if (running) timers.push(setTimeout(f, msDelay)); };
@@ -312,9 +313,10 @@ async function soak() {
       const n = ++seq, t = performance.now();
       void runPage(pool, view, { mode: 'full', sizes: true }).then((p) => {
         st.first.push(performance.now() - t);
+        st.firstParts = p.parts;
         if (p.error) { st.reloadErrors++; st.errSample = p.error; } else { state.apply(p.response!, n); st.fullBytes.push(p.jsonBytes!); st.fullGzip.push(p.gzipBytes!); }
         poll();
-        later(reload, reloadMs * (0.9 + Math.random() * 0.2) - (performance.now() - t));
+        later(reload, reloadMs * Math.random()); // as console/src/loader.ts: a random point after the first load
       });
     };
     later(open, Math.random() * 2000);
@@ -338,15 +340,19 @@ async function soak() {
   console.log(`  target p95 < 1000 ms: ${ps.p95 < 1000 ? 'met' : 'MISSED'}; target skipped < 1%: ${skipPct < 1 ? 'met' : 'MISSED'}`);
   console.log(`RELOADS (measured period): ${reloads.length}, p50 ${ms(rs.p50)}, p95 ${ms(rs.p95)}, max ${ms(rs.max)} ms; slowest query >= 5 s in ${over5}; errors ${reloadErrors}${reloadErrors ? ' (' + stats.find((s) => s.errSample)?.errSample + ')' : ''}; skipped ${reloadSkipped}`);
   console.log(`FIRST LOADS (warm-up): ${first.length}, p50 ${ms(fs.p50)}, p95 ${ms(fs.p95)}, max ${ms(fs.max)} ms`);
+  // Each query's time in the first loads, against the 5 s statement timeout of the API role.
+  const firstQueries = Object.fromEntries(Object.keys(stats[0].firstParts).map((q) => [q, summary(all((s) => [s.firstParts[q]]))]));
+  const firstOver5 = all((s) => [Math.max(...Object.values(s.firstParts))]).filter((x) => x >= 5000).length;
+  console.log(`FIRST LOADS by query (p50 / max ms): ${Object.entries(firstQueries).map(([q, x]) => `${q} ${ms(x.p50)}/${ms(x.max)}`).join(', ')}; first loads with a query at 5 s or more: ${firstOver5}`);
   const fb = all((s) => s.fullBytes), fg = all((s) => s.fullGzip), pb = all((s) => s.pollBytes);
   console.log(`response size: full p50 ${Math.round(pct(fb, 0.5) / 1024)} KB JSON (max ${Math.round(Math.max(...fb) / 1024)}), ${Math.round(pct(fg, 0.5) / 1024)} KB gzip (max ${Math.round(Math.max(...fg) / 1024)}); poll p50 ${Math.round(pct(pb, 0.5) / 1024)} KB JSON`);
   console.log(`writer: ${ws.batches} batches, ${ws.inserted} rows inserted, ${ws.errors} errors${ws.errors ? ' (' + ws.errSample + ')' : ''}, batch p50 ${ms(pct(ws.lat, 0.5))} ms, p95 ${ms(pct(ws.lat, 0.95))} ms, max ${ms(Math.max(...ws.lat))} ms`);
   const after = await windowInfo();
   save(`soak3-${set}`, { set, viewers: views.length, seconds, warm, rps, poolSize, reloadMs, before, after,
     polls: { ...ps, done: polls.length, perSecond: polls.length / seconds, demandPerSecond: views.length / 2, skipped: pollSkipped, skippedPct: skipPct, errors: pollErrors },
-    reloads: { ...rs, slowestQueryOver5s: over5, errors: reloadErrors, skipped: reloadSkipped }, firstLoads: fs,
+    reloads: { ...rs, slowestQueryOver5s: over5, errors: reloadErrors, skipped: reloadSkipped }, firstLoads: fs, firstQueries, firstLoadsWithQueryOver5s: firstOver5,
     sizes: { fullJsonP50: pct(fb, 0.5), fullJsonMax: Math.max(...fb), fullGzipP50: pct(fg, 0.5), fullGzipMax: Math.max(...fg), pollJsonP50: pct(pb, 0.5) },
-    perView: views.map((v, i) => ({ view: v.name, polls: summary(stats[i].polls), pollSkipped: stats[i].pollSkipped, reloads: stats[i].reloads, first: stats[i].first })),
+    perView: views.map((v, i) => ({ view: v.name, polls: summary(stats[i].polls), pollSkipped: stats[i].pollSkipped, reloads: stats[i].reloads, first: stats[i].first, firstParts: stats[i].firstParts })),
     writer: { batches: ws.batches, inserted: ws.inserted, errors: ws.errors, p50: pct(ws.lat, 0.5), p95: pct(ws.lat, 0.95), max: Math.max(...ws.lat) } });
   stopTicker();
   await pool.end();

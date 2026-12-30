@@ -1,0 +1,112 @@
+{
+ "downAt": "2026-12-30T03:23:34.213Z",
+ "upAt": "2026-12-30T03:25:34.964Z",
+ "kafkaUp": {
+  "seconds": 120.30224865300005,
+  "handled": 18297,
+  "addedMs": {
+   "p50": 0.272,
+   "p99": 1.542,
+   "max": 31.679
+  },
+  "latencyMs": {
+   "p50": 87.167,
+   "p99": 390.911
+  },
+  "loopDelayMs": {
+   "p50": 0.324799,
+   "p99": 1.496255,
+   "max": 32.191679
+  },
+  "capture": {
+   "captured": 56675,
+   "dropped": 0,
+   "rejectedCard": 0,
+   "rejectedMti": 0,
+   "sent": 56674,
+   "buffered": 0
+  }
+ },
+ "kafkaDown": {
+  "seconds": 120.27655213099997,
+  "handled": 18302,
+  "addedMs": {
+   "p50": 0.281,
+   "p99": 1.514,
+   "max": 21.663
+  },
+  "latencyMs": {
+   "p50": 87.999,
+   "p99": 387.583
+  },
+  "loopDelayMs": {
+   "p50": 0.345279,
+   "p99": 1.500351,
+   "max": 31.372479
+  },
+  "capture": {
+   "captured": 66755,
+   "dropped": 8264,
+   "rejectedCard": 0,
+   "rejectedMti": 0,
+   "sent": 56750,
+   "buffered": 10000
+  }
+ },
+ "vendorsDown": [
+  "unknown",
+  "unknown",
+  "unknown",
+  "unknown",
+  "unknown"
+ ],
+ "dataAgeDownMs": 94108,
+ "pillsDown": "Data age 102 s | Vendor 1 unknown | Vendor 2 unknown | Vendor 3 unknown | Vendor 4 unknown | Vendor 5 unknown",
+ "recoveredSeconds": 40.689,
+ "duringMinutes": [
+  {
+   "minute": "21:23:00",
+   "startMs": 1798600980000,
+   "state": "partial",
+   "shown": 4655
+  },
+  {
+   "minute": "21:24:00",
+   "startMs": 1798601040000,
+   "state": "no_data",
+   "shown": 0
+  },
+  {
+   "minute": "21:25:00",
+   "startMs": 1798601100000,
+   "state": "no_data",
+   "shown": 0
+  }
+ ],
+ "afterMinutes": [
+  {
+   "minute": "21:23:00",
+   "startMs": 1798600980000,
+   "state": "partial",
+   "shown": 8322
+  },
+  {
+   "minute": "21:24:00",
+   "startMs": 1798601040000,
+   "state": "partial",
+   "shown": 5601
+  },
+  {
+   "minute": "21:25:00",
+   "startMs": 1798601100000,
+   "state": "partial",
+   "shown": 2543
+  }
+ ],
+ "capture": {
+  "captured": 51717,
+  "dropped": 9373,
+  "sent": 51717,
+  "inDatabase": 51717
+ }
+}

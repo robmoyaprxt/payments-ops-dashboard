@@ -1,0 +1,50 @@
+{
+ "replayedMessages": 94312,
+ "lagAfter": 31,
+ "ingestStats": "ingest-1  | [ingest] {\"batches\":7,\"events\":94226,\"health\":86,\"invalid\":0,\"outsideWindow\":0,\"skippedBadData\":0,\"dbRetries\":0}",
+ "before": {
+  "txn_event": {
+   "rows": 3019680,
+   "total": "3019680",
+   "content": "791f7ac17f277be849ddc569b56df9da"
+  },
+  "txn_rollup_1m": {
+   "rows": 354867,
+   "total": "3018851",
+   "content": "f042fea90d8e7be378c79d439727a797"
+  },
+  "txn_rollup_lat_1m": {
+   "rows": 139502,
+   "total": "2771208",
+   "content": "edd0b915b6bde2102099fcb1e383ad74"
+  },
+  "txn_rollup_fam_1m": {
+   "rows": 380932,
+   "total": "2771208",
+   "content": "e7293e738d14a1d3eeb4aa3da9c67473"
+  }
+ },
+ "after": {
+  "txn_event": {
+   "rows": 3019680,
+   "total": "3019680",
+   "content": "791f7ac17f277be849ddc569b56df9da"
+  },
+  "txn_rollup_1m": {
+   "rows": 354867,
+   "total": "3018851",
+   "content": "f042fea90d8e7be378c79d439727a797"
+  },
+  "txn_rollup_lat_1m": {
+   "rows": 139502,
+   "total": "2771208",
+   "content": "edd0b915b6bde2102099fcb1e383ad74"
+  },
+  "txn_rollup_fam_1m": {
+   "rows": 380932,
+   "total": "2771208",
+   "content": "e7293e738d14a1d3eeb4aa3da9c67473"
+  }
+ },
+ "same": true
+}
