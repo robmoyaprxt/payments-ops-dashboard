@@ -151,3 +151,39 @@ test('with the switch off nothing is captured (the baseline run)', async () => {
   assert.equal(c.stats().captured, 0);
   assert.equal(out.filter((m) => m.value.includes('"txn"')).length, 0);
 });
+
+test('a numeric field outside its limits is rejected and counted: a card number sent as a number never leaves capture (R-DATA-02)', async () => {
+  const { out, sink } = collect();
+  const c = new Capture({ instanceId: 'conn-1', sink, tickMs: 5 });
+  c.start();
+  const bad: Record<string, unknown>[] = [
+    { amountMinor: 4111111111111111 },
+    { amountMinor: 1_000_000_000_000 },
+    { amountMinor: -1 },
+    { amountMinor: 10.5 },
+    { amountMinor: NaN },
+    { amountMinor: '4111111111111111' },
+    { latencyMs: 4111111111111111 },
+    { latencyMs: 600_001 },
+    { latencyMs: -1 },
+    { latencyMs: Infinity },
+    { latencyMs: '80' },
+  ];
+  for (const b of bad) c.record(msg(b));
+  c.record(msg({ amountMinor: 0, latencyMs: 0 }));
+  c.record(msg({ amountMinor: 999_999_999_999, latencyMs: 600_000 }));
+  c.record(msg({ amountMinor: null, latencyMs: null }));
+  await settle();
+  c.stop();
+  const events = out.map((m) => JSON.parse(m.value)).filter((e) => e.kind === 'txn');
+  assert.deepEqual(
+    events.map((e) => [e.amountMinor, e.latencyMs]),
+    [
+      [0, 0],
+      [999_999_999_999, 600_000],
+      [null, null],
+    ],
+  );
+  assert.equal(c.stats().rejectedNumber, bad.length);
+  assert.ok(!JSON.stringify(out).includes('4111'));
+});

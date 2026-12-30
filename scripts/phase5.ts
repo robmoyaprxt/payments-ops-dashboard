@@ -212,10 +212,14 @@ async function card() {
   ];
   const rows = [];
   for (const [name, fields] of cases) {
-    const before = (await stats()).capture.rejectedCard;
+    const count = async () => {
+      const c = (await stats()).capture;
+      return c.rejectedCard + c.rejectedNumber;
+    };
+    const before = await count();
     await sim('POST', '/test/mark', fields);
     await sleep(1500);
-    rows.push({ name, rejected: (await stats()).capture.rejectedCard - before });
+    rows.push({ name, rejected: (await count()) - before });
   }
   await sleep(3000);
   // Everything still on the topic (one hour of retention), searched for the number in each written form. The reader stops after

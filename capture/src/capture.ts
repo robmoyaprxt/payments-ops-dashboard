@@ -10,6 +10,8 @@ import {
   containsCardNumber,
   messageClassOf,
   partitionKey,
+  validAmountMinor,
+  validLatencyMs,
   type HealthEvent,
   type TxnEvent,
 } from '../../contract/src/index.ts';
@@ -73,6 +75,7 @@ export interface CaptureStats {
   dropped: number;
   rejectedCard: number;
   rejectedMti: number;
+  rejectedNumber: number; // amountMinor or latencyMs outside its limits
   sent: number;
   buffered: number;
 }
@@ -93,6 +96,7 @@ export class Capture {
   private dropped = 0;
   private rejectedCard = 0;
   private rejectedMti = 0;
+  private rejectedNumber = 0;
   private sent = 0;
   private draining = false;
   private kicked = false;
@@ -164,6 +168,7 @@ export class Capture {
       dropped: this.dropped,
       rejectedCard: this.rejectedCard,
       rejectedMti: this.rejectedMti,
+      rejectedNumber: this.rejectedNumber,
       sent: this.sent,
       buffered: this.count,
     };
@@ -194,6 +199,11 @@ export class Capture {
       )
     ) {
       this.rejectedCard++;
+      return null;
+    }
+    // The numeric fields could carry a card number as a number: only values within their limits pass.
+    if (!validAmountMinor(s.amountMinor) || !validLatencyMs(s.latencyMs)) {
+      this.rejectedNumber++;
       return null;
     }
     const e: TxnEvent = {

@@ -8,6 +8,7 @@ import {
   type TxnEvent,
   type WireEvent,
 } from './event.ts';
+import { validAmountMinor, validLatencyMs } from './limits.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const str = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
@@ -59,9 +60,9 @@ export function parseWireEvent(raw: Buffer | string): WireEvent | null {
     !strOrNull(o.family) ||
     !str(o.outcomeCode) ||
     !(OUTCOME_CLASSES as readonly string[]).includes(o.outcomeClass as string) ||
-    !numOrNull(o.amountMinor) ||
+    !validAmountMinor(o.amountMinor) ||
     !strOrNull(o.currency) ||
-    !numOrNull(o.latencyMs)
+    !validLatencyMs(o.latencyMs)
   )
     return null;
   return {

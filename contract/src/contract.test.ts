@@ -72,6 +72,20 @@ test('ingest rejects malformed messages and newer schema versions, and ignores a
   assert.equal(parseWireEvent(JSON.stringify({ ...ok, messageClass: 'refund' })), null);
   assert.equal(parseWireEvent(JSON.stringify({ ...ok, outcomeClass: 'maybe' })), null);
   assert.equal(parseWireEvent('not json'), null);
+  // the numeric fields have the same limits as in capture
+  for (const good of [
+    { amountMinor: null, latencyMs: null },
+    { amountMinor: 999_999_999_999, latencyMs: 600_000 },
+  ])
+    assert.equal(parseWireEvent(JSON.stringify({ ...ok, ...good }))?.kind, 'txn', JSON.stringify(good));
+  for (const bad of [
+    { amountMinor: 4111111111111111 },
+    { amountMinor: -1 },
+    { amountMinor: 1.5 },
+    { latencyMs: 600_001 },
+    { latencyMs: -1 },
+  ])
+    assert.equal(parseWireEvent(JSON.stringify({ ...ok, ...bad })), null, JSON.stringify(bad));
 });
 
 test('the partition key is the tenant, else the vendor, and the instance for health events (D-02)', () => {

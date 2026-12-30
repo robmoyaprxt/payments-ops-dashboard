@@ -123,7 +123,7 @@ setInterval(() => {
     `[sim ${instanceId}] target ${tps} TPS, capture ${captureOn ? 'on' : 'off'} | ${(handled / 10).toFixed(0)} msg/s | loop delay ms p50 ${ms(loop.percentile(50))} p99 ${ms(loop.percentile(99))} max ${ms(loop.max)}` +
       ` | decision lateness ms p50 ${us(late.percentile(50))} p99 ${us(late.percentile(99))} | record() us p99 ${cost.percentile(99)}` +
       `${control.active() ? ` | SIMULATED INCIDENT: ${control.active()!.vendorId} ${control.active()!.factor}x slower` : ''}` +
-      ` | captured ${s.captured} dropped ${s.dropped} rejected ${s.rejectedCard + s.rejectedMti} sent ${s.sent} buffered ${s.buffered}`,
+      ` | captured ${s.captured} dropped ${s.dropped} rejected ${s.rejectedCard + s.rejectedMti + s.rejectedNumber} sent ${s.sent} buffered ${s.buffered}`,
   );
   handled = 0;
   loop.reset();
