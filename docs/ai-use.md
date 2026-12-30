@@ -53,6 +53,6 @@ checks exercise the page; the six tests are scripted and their raw results are k
 
 ## Time
 
-About **6 h 42 min** of my hands-on time up to the end of the tests (about 6 hours for setup, design and measurement,
-estimated; then 14, 13, 7 and 8 minutes), plus **[minutes for the three fixes]** and **[minutes for the documents]**.
-This excludes AI tools running on their own. It is above the 3-hour target.
+About 5 hours hands-on: reading, deciding, reviewing and directing the AI tools. The first 4 hours are estimated from
+session timestamps, and the rest is my own count. It excludes time when the AI tools ran on their own, and it is above
+the 3-hour target.

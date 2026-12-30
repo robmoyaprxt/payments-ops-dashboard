@@ -29,11 +29,12 @@ minutes at the end of each phase and they are recorded here as he states them.
 
 | Phases | Hands-on time | How it was obtained |
 |---|---|---|
-| Setup and planning on Monday 2026-12-28, 1 Design and 2 Measurement (including the three reviews) | About 6 hours in total, which includes Monday's setup and planning | Estimated by Roberto from the session timestamps, excluding unattended AI runs |
-| 3 Plan | About 14 minutes | Roberto's own figure, given at the end of phase 3 (first said 10, corrected to 14) |
+| Setup and planning on Monday 2026-12-28, 1 Design, 2 Measurement (including the three reviews) and 3 Plan | About 4 hours | About 4 hours, re-estimated from session timestamps, excluding all time when an AI tool was running and counting at most 5 minutes of any pause. Includes the 14 minutes of planning. Replaces the earlier estimate of about 6 hours, which was too high: it included time when an AI tool was still running, and pauses of up to 10 minutes |
 | 4 Build, tasks 1 to 5 | 13 minutes | Roberto's own figure, given after task 5 and confirmed (his message also contained an unfilled "[10]") |
 | 4 Build, tasks 6 to 8 and the fixes | 7 minutes | Roberto's own figure, given at the stop after task 8 |
 | 4 Build, tasks 9 and 10 | 8 minutes | Roberto's own figure, given at the end of phase 4, when he also confirmed 7 minutes for tasks 6 to 8 |
+| Three fixes after the review of phase 5 | 5 minutes | Roberto's own figure |
+| 6 Documents | 6 minutes | Roberto's own figure |
 
 ## How models are chosen
 
