@@ -91,3 +91,5 @@ button.more:hover:not(:disabled) { background: #f3f6fb; }
 .incident-row button.stop { background: #d92d20; border-color: #d92d20; color: #fff; }
 .incident-row button:disabled { opacity: .6; cursor: default; }
 .hint.bad { color: var(--bad); }
+
+.page.stale > section:not(.filters), .page.stale > p, .page.stale > .banner { opacity: .45; transition: opacity .15s; pointer-events: none; }

@@ -38,6 +38,7 @@ export default function Dashboard() {
   const [receivedAt, setReceivedAt] = useState(0);
   const [reloadedAt, setReloadedAt] = useState(0);
   const [applying, setApplying] = useState(false);
+  const [viewSearch, setViewSearch] = useState<string | null>(null);   // the filters what the page holds was loaded for
   const [now, setNow] = useState(0);
   const [chartRange, setChartRange] = useState<'60m' | 'long'>('60m');
   const vs = useRef(new ViewState());
@@ -77,7 +78,7 @@ export default function Dashboard() {
         const body = (await r.json()) as PageResponse;
         if (!alive) return;
         state.apply(body, n);
-        if (!swapped) { swapped = true; vs.current = state; setApplying(false); setReloadedAt(0); }
+        if (!swapped) { swapped = true; vs.current = state; setViewSearch(pageSearch); setApplying(false); setReloadedAt(0); }
         setReceivedAt(Date.now()); if (mode === 'full') setReloadedAt(Date.now()); setError(null); setVersion((v) => v + 1);
       } catch (e) { if (alive) { setError((e as Error).message); setApplying(false); } }   // the last result stays on the screen
     };
@@ -95,6 +96,7 @@ export default function Dashboard() {
     return () => { alive = false; timers.forEach(clearTimeout); };
   }, [ready, role, pageSearch]);
 
+  const stale = viewSearch !== pageSearch;   // what the page holds belongs to the previous filters: shown dimmed, and not in the list
   const hours = HOURS[filters.range];
   const long = filters.range === '1h' ? false : chartRange === 'long';
   const view = useMemo(() => {
@@ -147,7 +149,7 @@ export default function Dashboard() {
       </div></header>
 
       <IncidentBanner active={incident.active} busy={incident.busy} onStop={incident.stop} />
-      <main className="page">
+      <main className={`page${stale ? ' stale' : ''}`}>
         <FilterBar filters={filters} platform={platform} busy={applying} onChange={applyFilters} />
         {error && view.loaded && <div className="banner" role="status">The query API is not answering ({error}). Showing the last result, received {Math.round((now - receivedAt) / 1000)} s ago.</div>}
         {error && !view.loaded && <div className="banner" role="status">Cannot load the page: {error}. Retrying.</div>}
@@ -201,7 +203,7 @@ export default function Dashboard() {
 
             {platform && <IncidentPanel incident={incident} />}
 
-            <Transactions liveRows={view.liveRows} search={toSearch(filters)} windowed={!!(filters.from && filters.to)} showTenant={platform} />
+            <Transactions liveRows={view.liveRows} search={toSearch(filters)} windowed={!!(filters.from && filters.to)} showTenant={platform} stale={stale} />
 
             <p className="note">
               {platform ? 'Operator view: all tenants and unroutable traffic. ' : `Tenant view: ${role.slice(7)} only. `}
