@@ -1,0 +1,168 @@
+<!doctype html>
+<!-- Source of executive-summary.pdf. Rebuild from the repository root with:
+     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --no-pdf-header-footer \
+       --print-to-pdf=docs/executive-summary.pdf docs/executive-summary.html -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Payments operations dashboard: executive summary</title>
+<style>
+  @page { size: letter; margin: 0.45in 0.6in; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 9.8pt/1.32 -apple-system, "Helvetica Neue", Arial, sans-serif; color: #1a1f27; }
+  h1 { font-size: 17pt; margin: 0 0 1pt; }
+  .sub { color: #56606e; margin: 0 0 7pt; }
+  h2 { font-size: 11.5pt; margin: 7pt 0 3pt; border-bottom: 1px solid #c9ced6; padding-bottom: 2pt; }
+  p { margin: 0 0 4pt; }
+  ul { margin: 0 0 4pt; padding-left: 14pt; }
+  li { margin: 0 0 1.5pt; }
+  .lead { border-left: 3px solid #2f5d8c; background: #f1f4f8; padding: 6pt 9pt; }
+  table { border-collapse: collapse; width: 100%; font-size: 9.2pt; line-height: 1.3; }
+  th, td { text-align: left; vertical-align: top; padding: 2pt 6pt 2pt 0; border-bottom: 1px solid #dde1e7; }
+  th { color: #56606e; font-weight: 600; }
+  figure { margin: 4pt 0 0; }
+  svg { width: 100%; height: auto; display: block; }
+  .page2 { break-before: page; }
+  .page2 h2:first-child { margin-top: 0; }
+  .note { color: #56606e; font-size: 9pt; }
+</style>
+</head>
+<body>
+
+<h1>A live operations view for banks and platform operators</h1>
+<p class="sub">Executive summary. Payments operations dashboard: design and working prototype, 2026-12-29.</p>
+
+<div class="lead">
+<p><b>Recommendation: build it on what the platform already runs.</b> The connector hands a few non-card fields of each
+transaction to Kafka, a separate service stores them in Aurora PostgreSQL for 24 hours, and one console page shows each
+bank its own traffic and operators the whole platform. No new data system is needed. A prototype met its six tests on
+one laptop, after two misses were fixed. Before production it needs real login, a test against Aurora and MSK, and
+integration with the real connector.</p>
+</div>
+
+<h2>The problem</h2>
+<p>About 50 banks send debit authorizations through five EFT vendors, up to 150 a second and 2 to 3 million a day. When a
+vendor slows or starts failing, banks and operators need to see it within seconds, find which transactions are
+affected, and never see another bank's data. Collecting that information must not slow an authorization, which is
+normally decided in under 500 ms.</p>
+
+<h2>How it works</h2>
+<figure>
+<svg viewBox="0 0 700 176" role="img" aria-label="Architecture: vendors, connector with capture, Kafka, ingest, Aurora, query API, console page">
+  <defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#3b4553"/></marker></defs>
+  <g fill="#fff" stroke="#3b4553" stroke-width="1.2">
+    <rect x="1" y="22" width="92" height="56" rx="5"/>
+    <rect x="115" y="8" width="138" height="148" rx="5" fill="#f1f4f8"/>
+    <rect x="124" y="30" width="120" height="44" rx="4"/>
+    <rect x="124" y="100" width="120" height="46" rx="4" stroke="#2f5d8c" stroke-width="2"/>
+    <rect x="279" y="96" width="82" height="54" rx="5"/>
+    <rect x="387" y="96" width="82" height="54" rx="5"/>
+    <rect x="495" y="96" width="92" height="54" rx="5"/>
+    <rect x="609" y="96" width="90" height="54" rx="5"/>
+    <rect x="609" y="12" width="90" height="54" rx="5"/>
+  </g>
+  <g font-size="12" text-anchor="middle" fill="#1a1f27">
+    <text x="47" y="46">EFT vendors</text><text x="47" y="62">(ISO 8583)</text>
+    <text x="184" y="22" font-weight="600">Connector (existing)</text>
+    <text x="184" y="49">Authorization</text><text x="184" y="65">decision</text>
+    <text x="184" y="119" font-weight="600">Capture</text><text x="184" y="135">bounded buffer</text>
+    <text x="320" y="120">Kafka</text><text x="320" y="136">(MSK)</text>
+    <text x="428" y="120">Ingest</text><text x="428" y="136">service</text>
+    <text x="541" y="120">Aurora</text><text x="541" y="136">PostgreSQL</text>
+    <text x="654" y="120">Query API</text><text x="654" y="136">tenant scope</text>
+    <text x="654" y="36">Console</text><text x="654" y="52">page</text>
+  </g>
+  <g stroke="#3b4553" stroke-width="1.2" fill="none" marker-end="url(#a)">
+    <path d="M93 44H122"/><path d="M122 60H95"/>
+    <path d="M184 74V98" stroke-dasharray="4 3"/>
+    <path d="M244 123H277" stroke-dasharray="4 3"/>
+    <path d="M361 123H385"/><path d="M469 123H493"/><path d="M587 123H607"/><path d="M654 96V68"/>
+  </g>
+  <g font-size="12" fill="#56606e">
+    <text x="270" y="42">The authorization path ends here.</text>
+    <text x="270" y="59">Dashed lines happen after processing:</text>
+    <text x="270" y="76">nothing to the right can make it wait.</text>
+    <text x="115" y="172">Page asks for new data every 2 s. Data kept 24 hours, then dropped.</text>
+  </g>
+</svg>
+</figure>
+
+<h2>Why it does not slow down authorizations</h2>
+<ul>
+  <li>Inside a transaction, capture only copies an allowlist of fields into a fixed buffer. No network call, no
+    conversion to text, no logging.</li>
+  <li>Sending happens afterwards, in small batches, through a Kafka client that does its network work off the main
+    JavaScript thread. The connector never talks to the database.</li>
+  <li>If Kafka is down or slow, the buffer fills and new events are <b>dropped and counted</b>. The dashboard loses
+    data; authorizations do not wait.</li>
+  <li>Capture still shares the connector's process, so its cost is small, not zero. It was measured (below) on a
+    simulator, and must be measured again on the real connector before rollout.</li>
+</ul>
+
+<h2>How each bank sees only its own data</h2>
+<ul>
+  <li>The bank is taken from the signed-in session, never from the page address or a filter. A request naming another
+    bank is refused and logged.</li>
+  <li>The database enforces it a second time (row-level security): a query with no bank set returns nothing. The API's
+    database account is read-only.</li>
+  <li>Card numbers and BINs are never collected, so they are not in Kafka, the database or the page.</li>
+  <li>The prototype's login is a role switcher. These protections are only as good as the real login that replaces
+    it.</li>
+</ul>
+
+<div class="page2">
+<h2>Key assumptions and scope decisions</h2>
+<ul>
+  <li><b>To confirm with the platform team:</b> the connector is a Node.js service; the console has a login and roles to reuse;
+    Aurora and MSK have spare capacity.</li>
+  <li>Each bank uses one vendor; the four busiest send about 15 transactions a second each and the other 46 about 2.</li>
+  <li>This is an operations view, not a ledger. A connector crash loses the events still in its buffer.</li>
+  <li>One page, 24 hours, with filters and drill-down to single transactions. Longer trends stay in Grafana. No
+    alerting and no historical backfill.</li>
+  <li>We aim to keep the dashboard outside card-data compliance scope; the compliance team must confirm it.</li>
+</ul>
+
+<h2>Alternatives considered</h2>
+<table>
+  <tr><th style="width:23%">Alternative</th><th style="width:33%">What it does better</th><th>Why not chosen</th></tr>
+  <tr><td>Connector writes straight to the database</td><td>Simpler; one part fewer to run</td><td>A slow database backs up into the connector, and nothing can be replayed after a bug</td></tr>
+  <tr><td>Counters in Redis/Valkey</td><td>Faster refresh for a few fixed views</td><td>Filters must be chosen in advance; no single transactions; shares memory with platform state</td></tr>
+  <tr><td>OpenTelemetry and Grafana only</td><td>Little code; good long-term trends and alerts</td><td>Keeping 50 banks apart means about 50 Grafana organizations; weak drill-down; outside the console</td></tr>
+  <tr><td>Stored summaries only</td><td>Small and cheap, keeps months</td><td>Loses drill-down and free filtering</td></tr>
+  <tr><td>Column or time-series database</td><td>Much more room to grow</td><td>A new system to run and secure; not needed at this volume</td></tr>
+  <tr><td>Server pushes updates to the page</td><td>About 1.5 s fresher (estimate)</td><td>Restarts drop every connection; polling already meets the 5 s target</td></tr>
+</table>
+<p style="margin-top:5pt"><b>What the chosen design costs:</b> one more service to operate; the dashboard shares Aurora with the product (so it
+needs its own limits and reader); and at roughly 10 times the volume, or much longer retention, the store would have to
+change.</p>
+
+<h2>Evidence from the prototype</h2>
+<table>
+  <tr><th style="width:29%">Question</th><th>Measured on one laptop, 3.0 million events, database limited to 4 CPUs</th></tr>
+  <tr><td>Does capture slow authorizations?</td><td>At 750 a second (5 times peak), 99th-percentile overhead was <b>1.24 ms with capture on, 1.18 ms off</b></td></tr>
+  <tr><td>What if Kafka is down for 2 minutes?</td><td>Overhead stayed level (1.51 ms down, 1.54 ms up); <b>9,373 events dropped and counted</b>, shown as missing data, not as zero traffic</td></tr>
+  <tr><td>How fresh is the page?</td><td>An event is on screen within <b>2.7 s</b> at p95 (target 5 s)</td></tr>
+  <tr><td>Can all 50 banks watch at once?</td><td>Updates took <b>49 ms</b> at p95, none skipped (target under 1 s). First run: 2.18 s and 15.5% skipped, then fixed</td></tr>
+  <tr><td>Can one bank see another's data?</td><td><b>No</b>: refused by the API; 0 rows from 7 tables without a bank set</td></tr>
+</table>
+<p class="note">One run per test. Targets are our own where the brief gives none. Aurora and MSK were not tested.</p>
+
+<h2>Known limits</h2>
+<ul>
+  <li>If all 50 banks open the page within 2 seconds, 3 first loads had a query that took just over the 5 s limit; the
+    page would retry.</li>
+  <li>An event rejected at capture (for example one holding a card number) is logged but not shown on the page.</li>
+  <li>An operator's first load filtered by transaction type, outcome or latency takes 1.5 to 2.7 s.</li>
+</ul>
+
+<h2>Next, for production</h2>
+<ul>
+  <li>Real login and roles; bank and vendor lists from configuration; rejected events shown on the page.</li>
+  <li>Test on Aurora and MSK; alerts, encryption, managed secrets, drill-down audit, deployment pipeline.</li>
+  <li>Roll out with capture off, turn it on for one connector instance, compare authorization latency, then widen.
+    Turning capture off removes it from the authorization path. The page takes 24 hours to fill.</li>
+</ul>
+</div>
+
+</body>
+</html>
