@@ -1,6 +1,7 @@
 // Phase 5 tests against the running product stack (tasks 9 and 10). Each command is one run of one test and writes its raw
 // figures to bench/results/phase5-<name>-<time>.json. The page-time and load figures of test 4 come from bench/ instead.
 //   node --env-file=.env scripts/phase5.ts delay | replay | card | kafka-down | burst
+// All but replay need the simulator's test hooks: TEST_HOOKS=1 docker compose up -d simulator
 // It changes the simulator's rate, stops and starts containers and resets the consumer offsets: never point it at anything
 // but the local product stack.
 import { execFile, execFileSync, spawn } from 'node:child_process';
@@ -417,6 +418,22 @@ const name = process.argv[2];
 if (!tests[name]) {
   console.error(`usage: phase5.ts ${Object.keys(tests).join(' | ')}`);
   process.exit(2);
+}
+if (name !== 'replay') {
+  const status = compose(
+    'exec',
+    '-T',
+    'simulator',
+    'node',
+    '-e',
+    `fetch('http://127.0.0.1:4200/test/stats').then(r => console.log(r.status))`,
+  ).trim();
+  if (status !== '200') {
+    console.error(
+      `The simulator's test hooks are off (/test/stats answered ${status}). Start it with:\n  TEST_HOOKS=1 docker compose up -d simulator`,
+    );
+    process.exit(2);
+  }
 }
 await tests[name]();
 mkdirSync(`${root}bench/results`, { recursive: true });

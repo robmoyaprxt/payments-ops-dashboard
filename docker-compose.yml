@@ -118,6 +118,7 @@ services:
     environment:
       KAFKA_BROKERS: kafka:9092
       CAPTURE: ${CAPTURE:-on}
+      TEST_HOOKS: ${TEST_HOOKS:-0}   # 1 turns on the load-test hooks (scripts/phase5.ts); off otherwise
       TPS: ${SIM_TPS:-152}   # start.sh writes SIM_TPS to .env: the rate at the end of the seeded history. 152 and 750 for the load tests
     command: ["node", "simulator/src/main.ts"]
 

@@ -48,3 +48,21 @@ test("a slowdown makes that vendor's decisions slower and nobody else's", () => 
   for (const v of ['v1', 'v2', 'v4'])
     assert.ok(Math.abs(slowed[v] - normal[v]) / normal[v] < 0.25, `${v} ${normal[v]} to ${slowed[v]} ms`);
 });
+
+test('without test hooks there is nothing under /test/, and the slowdown control still answers', async () => {
+  const { server } = createControl();
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  try {
+    for (const [method, path] of [
+      ['GET', '/test/stats'],
+      ['DELETE', '/test/stats'],
+      ['PUT', '/test/load'],
+      ['POST', '/test/mark'],
+    ])
+      assert.equal((await fetch(url + path, { method })).status, 404, `${method} ${path}`);
+    assert.equal((await fetch(`${url}/slowdown`)).status, 200);
+  } finally {
+    server.close();
+  }
+});

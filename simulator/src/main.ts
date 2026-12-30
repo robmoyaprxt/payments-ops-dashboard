@@ -8,7 +8,7 @@ import { createHistogram, monitorEventLoopDelay, performance } from 'node:perf_h
 import { Capture } from '../../capture/src/capture.ts';
 import { createKafkaSink } from '../../capture/src/kafka-sink.ts';
 import { PEAK_TPS, VENDORS, heartbeat, nextMessage, poisson } from './traffic.ts';
-import { createControl } from './control.ts';
+import { createControl, type TestHooks } from './control.ts';
 
 const brokers = process.env.KAFKA_BROKERS ?? 'localhost:59092';
 const instanceId = process.env.INSTANCE_ID ?? 'conn-1';
@@ -29,8 +29,9 @@ const run = {
 };
 run.loop.enable();
 
-// The simulated-incident control (reached through the query API only) and the load-test hooks (compose network only).
-const control = createControl({
+// The simulated-incident control, reached through the query API only. The load-test hooks under /test/ are off unless the
+// simulator is started with TEST_HOOKS=1, and then reachable from the compose network only.
+const hooks: TestHooks = {
   load: (o) => {
     if (typeof o.tps === 'number' && o.tps >= 0 && o.tps <= 2000) tps = o.tps;
     if (typeof o.capture === 'boolean') capture.setEnabled((captureOn = o.capture));
@@ -71,7 +72,8 @@ const control = createControl({
       latencyMs: 50,
       ...fields,
     } as Parameters<Capture['record']>[0]),
-});
+};
+const control = createControl(process.env.TEST_HOOKS === '1' ? hooks : undefined);
 control.server.listen(Number(process.env.CONTROL_PORT ?? 4200), '0.0.0.0');
 
 const loop = monitorEventLoopDelay({ resolution: 5 });
