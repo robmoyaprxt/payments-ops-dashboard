@@ -187,3 +187,17 @@ test('a numeric field outside its limits is rejected and counted: a card number 
   assert.equal(c.stats().rejectedNumber, bad.length);
   assert.ok(!JSON.stringify(out).includes('4111'));
 });
+
+test('latencyMs leaves capture as a whole number, because the column is an integer; null stays null', async () => {
+  const { out, sink } = collect();
+  const c = new Capture({ instanceId: 'conn-1', sink, tickMs: 5 });
+  c.start();
+  for (const latencyMs of [85.4, 85.5, 0.2, 599_999.9, null]) c.record(msg({ latencyMs }));
+  await settle();
+  c.stop();
+  const sent = out.map((m) => JSON.parse(m.value)).filter((e) => e.kind === 'txn');
+  assert.deepEqual(
+    sent.map((e) => e.latencyMs),
+    [85, 86, 0, 600_000, null],
+  );
+});

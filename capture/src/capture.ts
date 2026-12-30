@@ -221,7 +221,7 @@ export class Capture {
       outcomeClass: classifyOutcome(s.vendorId, s.outcomeCode),
       amountMinor: s.amountMinor,
       currency: s.currency,
-      latencyMs: s.latencyMs,
+      latencyMs: s.latencyMs === null ? null : Math.round(s.latencyMs), // the column is an integer
     };
     return { key: partitionKey(e), value: JSON.stringify(e) };
   }
