@@ -2,10 +2,12 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type pg from 'pg';
 import { makePool, scoped, type View } from './db.ts';
-import { bucketValue, isRollup, percentilesFromHistograms, rollupEligible, runPage, statements, windowNow, type Variant } from './queries.ts';
+import { bucketValue, isRollup, percentilesFromHistograms, rollupEligible, runPage, statements, windowNow, type Mode, type PageTiming, type QName, type Variant } from './queries.ts';
 import { startHealthTicker, startWriter } from './background.ts';
 import { pct, summary, ms } from './stats.ts';
-import { pageViews, soakViews } from './views.ts';
+import { pageViews, soakViews, tenantViews } from './views.ts';
+import { ViewState } from './client.ts';
+import { deltacheck, partcheck } from './checks3.ts';
 
 const resultsDir = fileURLToPath(new URL('../results/', import.meta.url));
 mkdirSync(resultsDir + 'plans', { recursive: true });
@@ -28,6 +30,12 @@ async function windowInfo() {
             (SELECT v FROM bench.meta WHERE k = 'anchor') AS anchor`, [a, b]);
   const ageMin = (Date.now() - new Date(r.rows[0].anchor).getTime()) / 60000;
   return { window: [a, b], rowsInWindow: r.rows[0].rows as number, seedAnchor: r.rows[0].anchor as string, seedAgeMin: Math.round(ageMin * 10) / 10 };
+}
+
+// The seeded instances' start time (anchor - 30 h). The health ticker keeps sending for the same instance runs.
+async function seedStartedAt(): Promise<string> {
+  const r = await admin.query(`SELECT (v::timestamptz - interval '30 hours') AS s FROM bench.meta WHERE k = 'anchor'`);
+  return (r.rows[0].s as Date).toISOString();
 }
 
 // ---------------------------------------------------------------------------------------------- checks
@@ -63,7 +71,7 @@ async function checks() {
   // Every table, without scope, on a connection that has held a tenant scope before (the setting is then '', not NULL)
   const one2 = makePool('api', 1);
   await scoped(one2, { name: 't', scope: 'tenant', tenant: 't10' }, (c) => c.query('SELECT 1'));
-  for (const t of ['txn_event', 'source_registry', 'vendor_link', 'instance_health', 'txn_rollup_1m', 'txn_rollup_lat_1m', 'txn_rollup_wide_1m']) {
+  for (const t of ['txn_event', 'source_registry', 'vendor_link', 'instance_health', 'txn_rollup_1m', 'txn_rollup_lat_1m', 'txn_rollup_fam_1m', 'txn_rollup_wide_1m']) {
     const n = await scoped(one2, null, (c) => c.query(`SELECT count(*)::int n FROM ${t}`)).then((r) => r.rows[0].n, () => -1);
     if (n === -1 && t.startsWith('txn_rollup')) continue; // that rollup table is not built
     rec(`No scope on a reused connection returns zero rows: ${t}`, n === 0, `${n} rows`);
@@ -75,8 +83,10 @@ async function checks() {
 
   const ih = await scoped(api, { name: 't', scope: 'tenant', tenant: 't10' }, (c) => c.query('SELECT count(*)::int n FROM instance_health'));
   rec('Tenant cannot read instance_health directly', ih.rows[0].n === 0, `${ih.rows[0].n} rows`);
-  const cov = await scoped(api, { name: 't', scope: 'tenant', tenant: 't10' }, (c) => c.query('SELECT count(*)::int n FROM v_minute_coverage'));
-  rec('Tenant can read minute coverage through the view', cov.rows[0].n > 0, `${cov.rows[0].n} minutes`);
+  const cov = await scoped(api, { name: 't', scope: 'tenant', tenant: 't10' }, (c) => c.query(`SELECT count(*)::int n FROM minute_coverage(now() - interval '24 hours', now())`));
+  rec('Tenant can read minute coverage through the function', cov.rows[0].n > 0, `${cov.rows[0].n} minute and partition rows`);
+  const covCols = await scoped(api, { name: 't', scope: 'tenant', tenant: 't10' }, (c) => c.query(`SELECT * FROM minute_coverage(now() - interval '5 minutes', now()) LIMIT 1`));
+  rec('Coverage function returns minute-level fields only', covCols.fields.map((f) => f.name).join(',') === 'minute,kafka_partition,health_events,had_drops', covCols.fields.map((f) => f.name).join(','));
   const vl = await scoped(api, { name: 't', scope: 'tenant', tenant: 't10' }, (c) => c.query('SELECT vendor_id FROM vendor_link'));
   const reg = await scoped(api, { name: 't', scope: 'tenant', tenant: 't10' }, (c) => c.query('SELECT vendor_id FROM source_registry'));
   rec('Tenant sees only its own vendor link and registry row', vl.rows.length === 1 && reg.rows.length === 1 && vl.rows[0].vendor_id === reg.rows[0].vendor_id, `vendor_link ${JSON.stringify(vl.rows)}, registry ${JSON.stringify(reg.rows)}`);
@@ -86,17 +96,17 @@ async function checks() {
   const anchor = (await admin.query(`SELECT v FROM bench.meta WHERE k = 'anchor'`)).rows[0].v as string;
   const part = await scoped(api, { name: 'p', scope: 'platform' }, (c) => c.query(
     `SELECT count(*) FILTER (WHERE health_events < 10)::int AS short, count(*) FILTER (WHERE had_drops)::int AS drops
-       FROM v_minute_coverage WHERE kafka_partition = 3
-        AND minute >= $1::timestamptz - interval '24 hours' + interval '1 minute' AND minute < $1::timestamptz`, [anchor]));
+       FROM minute_coverage($1::timestamptz - interval '24 hours' + interval '1 minute', $1::timestamptz, 3::smallint)`, [anchor]));
   rec('Coverage finds the seeded gap (4 minutes) and drop minutes (2)', part.rows[0].short === 4 && part.rows[0].drops === 2, JSON.stringify(part.rows[0]));
 
   // Query results equal a direct count on the events, for every page view
   for (const view of pageViews) {
     const win = windowNow();
-    const st = statements(view, win, 'exact');
-    const rows = await scoped(api, view, (c) => c.query(st.q1[0].text, st.q1[0].values));
+    const st = statements(view, win, 'rollup2');
+    const rows = await scoped(api, view, (c) => c.query(st.q1![0].text, st.q1![0].values));
     const sum = rows.rows.reduce((a, r) => a + r.n, 0);
-    const where = [view.tenant && `tenant_id = '${view.tenant}'`, view.family && `family = '${view.family}'`, view.minLatency !== undefined && `latency_ms >= ${view.minLatency}`].filter(Boolean).join(' AND ');
+    const where = [view.tenant && `tenant_id = '${view.tenant}'`, view.vendor && `vendor_id = '${view.vendor}'`, view.family && `family = '${view.family}'`,
+      view.minLatency !== undefined && `latency_ms >= ${view.minLatency}`, view.outcomeClass && `outcome_class = '${view.outcomeClass}'`].filter(Boolean).join(' AND ');
     const direct = (await admin.query(`SELECT count(*)::int n FROM ops_metrics.txn_event WHERE event_time >= $1 AND event_time < $2
       AND message_class IN ('authorization','financial')${where ? ' AND ' + where : ''}`, win)).rows[0].n;
     rec(`Page count matches the events: ${view.name}`, sum === direct, `${sum} vs ${direct}`);
@@ -107,31 +117,41 @@ async function checks() {
 }
 
 // ------------------------------------------------------------------------------------------------ page
+// One viewer at a time. For each view: the first load (24 hours) and the poll (last 5 minutes), each 30 timed runs
+// after warm-up. Targets fixed before measuring (third review): first load p95 under 1 s for views filtered only by
+// tenant or vendor; poll p95 under 250 ms for every view. --only 0,1,2 picks views by index.
 async function page() {
-  const runs = Number(flag('runs', '30')), warm = Number(flag('warmup', '10'));
-  const stopTicker = startHealthTicker(writer);
+  const runs = Number(flag('runs', '30')), warm = Number(flag('warmup', '5'));
+  const only = flag('only', '');
+  const views = only ? only.split(',').map((i) => pageViews[Number(i)]) : pageViews;
+  const stopTicker = startHealthTicker(writer, await seedStartedAt());
   const out: unknown[] = [];
   const before = await windowInfo();
   console.log(`variant=${variant} runs=${runs} warmup=${warm} rowsInWindow=${before.rowsInWindow} seedAge=${before.seedAgeMin} min\n`);
-  for (const view of pageViews) {
-    if (isRollup(variant) && !rollupEligible(view)) { console.log(`${view.name}: not rollup-eligible (filters outside the rollup dimensions); reads events\n`); }
-    for (let i = 0; i < warm; i++) await runPage(api, view, variant);
-    const pages = [];
-    for (let i = 0; i < runs; i++) pages.push(await runPage(api, view, variant));
-    const errs = pages.filter((p) => p.error);
-    const ok = pages.filter((p) => !p.error);
-    const slow = pages.filter((p) => p.total > 5000).length;
-    const row = (label: string, xs: number[]) => `${label.padEnd(8)} p50 ${ms(pct(xs, 0.5)).padStart(6)}  p95 ${ms(pct(xs, 0.95)).padStart(6)}  max ${ms(Math.max(...xs)).padStart(6)} ms`;
-    console.log(`== ${view.name}  (${ok.length} ok, ${errs.length} errors${errs[0] ? ': ' + errs[0].error : ''}; ${slow} pages over 5 s, where the role's own 5 s timeout would cancel a query)`);
-    console.log('  ' + row('page', ok.map((p) => p.total)));
-    for (const q of ['q1', 'q2', 'q3', 'q4', 'q5']) console.log('  ' + row(q, ok.map((p) => p.parts[q])) + `   rows ${ok[0]?.rows[q]}, ${Math.round((ok[0]?.bytes[q] ?? 0) / 1024)} KB`);
+  const row = (label: string, xs: number[]) => `${label.padEnd(8)} p50 ${ms(pct(xs, 0.5)).padStart(6)}  p95 ${ms(pct(xs, 0.95)).padStart(6)}  max ${ms(Math.max(...xs)).padStart(6)} ms`;
+  for (const view of views) {
+    const res: Record<string, unknown> = { view, variant, rollup: rollupEligible(view) };
+    for (const mode of ['full', 'poll'] as Mode[]) {
+      for (let i = 0; i < warm; i++) await runPage(api, view, variant, mode);
+      const pages: PageTiming[] = [];
+      for (let i = 0; i < runs; i++) pages.push(await runPage(api, view, variant, mode));
+      const ok = pages.filter((p) => !p.error), errs = pages.filter((p) => p.error);
+      const names = Object.keys(ok[0]?.parts ?? {});
+      const target = mode === 'poll' ? 250 : rollupEligible(view) ? 1000 : undefined;
+      const p95 = pct(ok.map((p) => p.total), 0.95);
+      const verdict = target === undefined ? 'no target (known exception)' : p95 < target ? `met (< ${target} ms)` : `MISSED (target < ${target} ms)`;
+      console.log(`== ${view.name}, ${mode === 'full' ? 'first load (24 h)' : 'poll (5 min)'}  ${ok.length} ok, ${errs.length} errors${errs[0] ? ': ' + errs[0].error : ''}; ${verdict}`);
+      console.log('  ' + row('page', ok.map((p) => p.total)) + `   response ${Math.round(pct(ok.map((p) => p.jsonBytes!), 0.5) / 1024)} KB JSON, ${Math.round(pct(ok.map((p) => p.gzipBytes!), 0.5) / 1024)} KB gzip`);
+      for (const q of names) console.log('  ' + row(q, ok.map((p) => p.parts[q])) + `   rows ${ok[0]?.rows[q]}`);
+      res[mode] = { runs: ok.length, errors: errs.length, errorSample: errs[0]?.error, target, verdict, page: summary(ok.map((p) => p.total)),
+        jsonBytes: pct(ok.map((p) => p.jsonBytes!), 0.5), gzipBytes: pct(ok.map((p) => p.gzipBytes!), 0.5),
+        queries: Object.fromEntries(names.map((q) => [q, { ...summary(ok.map((p) => p.parts[q])), rows: ok[0]?.rows[q] }])) };
+    }
     console.log();
-    out.push({ view, variant, runs: ok.length, errors: errs.length, errorSample: errs[0]?.error, pagesOver5s: slow,
-      page: summary(ok.map((p) => p.total)),
-      queries: Object.fromEntries(['q1', 'q2', 'q3', 'q4', 'q5'].map((q) => [q, { ...summary(ok.map((p) => p.parts[q])), rows: ok[0]?.rows[q], kb: Math.round((ok[0]?.bytes[q] ?? 0) / 1024) }])) });
+    out.push(res);
   }
   const after = await windowInfo();
-  save(`page-${variant}`, { variant, runs, warmup: warm, before, after, views: out });
+  save(`page3-${variant}`, { variant, runs, warmup: warm, before, after, views: out });
   stopTicker();
 }
 
@@ -140,16 +160,16 @@ async function page() {
 // between the five parallel queries.
 async function serial() {
   const runs = Number(flag('runs', '10'));
-  const stopTicker = startHealthTicker(writer);
+  const stopTicker = startHealthTicker(writer, await seedStartedAt());
   const out: unknown[] = [];
   for (const view of pageViews) {
-    const names = ['q1', 'q2', 'q3', 'q4', 'q5'] as const;
-    const times: Record<string, number[]> = { q1: [], q2: [], q3: [], q4: [], q5: [] };
+    const names = Object.keys(statements(view, windowNow(), variant)) as QName[];
+    const times: Record<string, number[]> = Object.fromEntries(names.map((n) => [n, []]));
     for (let r = 0; r < runs + 2; r++) {
       const st = statements(view, windowNow(), variant);
       for (const n of names) {
         const t = performance.now();
-        try { await scoped(api, view, async (c) => { await c.query("SELECT set_config('statement_timeout', $1, true)", [process.env.BENCH_STATEMENT_TIMEOUT]); for (const s of st[n]) await c.query(s.text, s.values); }); } catch (e) { console.log(n, (e as Error).message); }
+        try { await scoped(api, view, async (c) => { await c.query("SELECT set_config('statement_timeout', $1, true)", [process.env.BENCH_STATEMENT_TIMEOUT]); for (const s of st[n]!) await c.query(s.text, s.values); }); } catch (e) { console.log(n, (e as Error).message); }
         if (r >= 2) times[n].push(performance.now() - t);
       }
     }
@@ -194,14 +214,34 @@ async function rollupcheck() {
                 FROM ops_metrics.txn_event WHERE event_time < $1 AND message_class IN ('authorization', 'financial') GROUP BY 1, 2, 3, 4) e
         FULL JOIN (SELECT * FROM ops_metrics.txn_rollup_lat_1m WHERE minute < $1) r USING (minute, tenant_id, vendor_id, message_class)`, [maxMin]);
     rec('Histogram table groups and counts equal the events', lg.rows[0].mismatched === 0 && lg.rows[0].groups_events === lg.rows[0].groups_rollup, JSON.stringify(lg.rows[0]));
+    const fg = await admin.query(`SELECT count(*)::int AS groups_events, (SELECT count(*)::int FROM ops_metrics.txn_rollup_fam_1m WHERE minute < $1) AS groups_rollup,
+        count(*) FILTER (WHERE e.n IS DISTINCT FROM r.n)::int AS mismatched
+        FROM (SELECT date_trunc('minute', event_time) AS minute, coalesce(tenant_id, '~none') AS tenant_id, vendor_id, coalesce(family, '~none') AS family, outcome_class, count(*)::int AS n
+                FROM ops_metrics.txn_event WHERE event_time < $1 AND message_class IN ('authorization', 'financial') GROUP BY 1, 2, 3, 4, 5) e
+        FULL JOIN (SELECT * FROM ops_metrics.txn_rollup_fam_1m WHERE minute < $1) r USING (minute, tenant_id, vendor_id, family, outcome_class)`, [maxMin]);
+    rec('Family rollup groups and counts equal the events (authorization and financial)', fg.rows[0].mismatched === 0 && fg.rows[0].groups_events === fg.rows[0].groups_rollup, JSON.stringify(fg.rows[0]));
+    // Page level: the family breakdown and the other breakdowns from the rollups equal the ones from the events
+    for (const view of pageViews.filter(rollupEligible)) {
+      const win = windowNow();
+      const [r, e] = await Promise.all([runPage(api, view, 'rollup2', 'full', win), runPage(api, view, 'exact', 'full', win)]);
+      const a = r.response!.breakdowns, b = e.response!.breakdowns;
+      const norm = (x: unknown) => JSON.stringify(x, (_k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v));
+      const famOk = norm(a.family) === norm(b.family);
+      // 'exact' reads the events for the same view: the family breakdown must be the same from both paths.
+      rec(`Family breakdown from the rollup equals the events: ${view.name}`, famOk, famOk ? `${Object.keys(a.family).length} families` : `${norm(a.family).slice(0, 200)} vs ${norm(b.family).slice(0, 200)}`);
+      const rest = (x: typeof a) => norm({ vendor: x.vendor, outcome: x.outcome, messageClass: x.messageClass, tenant: x.tenant });
+      rec(`Vendor, outcome, message-class and tenant breakdowns from the rollup equal the events: ${view.name}`, rest(a) === rest(b), rest(a) === rest(b) ? 'equal' : `${rest(a).slice(0, 200)} vs ${rest(b).slice(0, 200)}`);
+      const net = a.messageClass.network;
+      rec(`Rollup breakdowns exclude network messages: ${view.name}`, net === undefined, net ? JSON.stringify(net) : 'no network row');
+    }
   }
   // Page level: counts and percentiles through the API role, rollup against exact
   for (const view of pageViews.filter(rollupEligible)) {
     const win = windowNow();
     const ex = statements(view, win, 'exact'), ro = statements(view, win, variant);
     const [q1e, q1r, q2e, q2r] = await Promise.all([
-      scoped(api, view, (c) => c.query(ex.q1[0].text, ex.q1[0].values)), scoped(api, view, (c) => c.query(ro.q1[0].text, ro.q1[0].values)),
-      scoped(api, view, (c) => c.query(ex.q2[0].text, ex.q2[0].values)), scoped(api, view, (c) => c.query(ro.q2[0].text, ro.q2[0].values))]);
+      scoped(api, view, (c) => c.query(ex.q1![0].text, ex.q1![0].values)), scoped(api, view, (c) => c.query(ro.q1![0].text, ro.q1![0].values)),
+      scoped(api, view, (c) => c.query(ex.q2![0].text, ex.q2![0].values)), scoped(api, view, (c) => c.query(ro.q2![0].text, ro.q2![0].values))]);
     const same = q1e.rows.length === q1r.rows.length && q1e.rows.every((r, i) => r.n === q1r.rows[i].n && String(r.minute) === String(q1r.rows[i].minute) && r.outcome_class === q1r.rows[i].outcome_class);
     rec(`Page counts per minute and outcome class equal: ${view.name}`, same, `${q1e.rows.length} groups`);
     const head = q2e.rows.find((r) => r.minute === null);
@@ -212,13 +252,13 @@ async function rollupcheck() {
       `p50 ${head.p[0].toFixed(0)} vs ${pr.p50.toFixed(0)} (${err(pr.p50, head.p[0])}), p95 ${head.p[1].toFixed(0)} vs ${pr.p95.toFixed(0)} (${err(pr.p95, head.p[1])}), p99 ${head.p[2].toFixed(0)} vs ${pr.p99.toFixed(0)} (${err(pr.p99, head.p[2])})`);
     if (view.scope === 'tenant') {
       const other = view.tenant === 't01' ? 't02' : 't01';
-      for (const t of split ? [cntT, latT] : [cntT]) {
+      for (const t of split ? [cntT, latT, 'txn_rollup_fam_1m'] : [cntT]) {
         const x = await scoped(api, { ...view, tenant: other }, (c) => c.query(`SELECT count(*)::int AS n FROM ${t} WHERE tenant_id = '${view.tenant}'`));
         rec(`Row-level security on ${t}: tenant ${other} reads nothing of ${view.tenant}`, x.rows[0].n === 0, `${x.rows[0].n}`);
       }
     }
   }
-  for (const t of split ? [cntT, latT] : [cntT]) {
+  for (const t of split ? [cntT, latT, 'txn_rollup_fam_1m'] : [cntT]) {
     const one = makePool('api', 1);
     await scoped(one, { name: 't', scope: 'tenant', tenant: 't10' }, (c) => c.query('SELECT 1'));
     const nos = await scoped(one, null, (c) => c.query(`SELECT count(*)::int n FROM ${t}`));
@@ -262,7 +302,7 @@ async function accuracy() {
 // ------------------------------------------------------------------------------------------------ plans
 function walk(node: any, f: (n: any) => void) { f(node); for (const c of node.Plans ?? []) walk(c, f); }
 async function plans() {
-  const stopTicker = startHealthTicker(writer);
+  const stopTicker = startHealthTicker(writer, await seedStartedAt());
   const out: unknown[] = [];
   for (const view of pageViews) {
     const st = statements(view, windowNow(), variant);
@@ -292,73 +332,103 @@ async function plans() {
 }
 
 // ------------------------------------------------------------------------------------------------- soak
-// N different views, each polling every 2 s (10 % jitter, measured from the start of each request, a tick is
-// skipped if the previous request is still running), while the ingest-style writer inserts rows per second.
+// Many viewers, each on its own view, as the console works after the third review (D-03):
+//   - open at a random moment in the first 2 s: a full load (24 hours);
+//   - then a poll every 2 s (10 % jitter, measured from the start of each request; a tick is skipped while the previous
+//     poll is still running): the last 5 minutes, which replace those minutes in what the viewer holds;
+//   - and a full reload every 60 s (10 % jitter) from the open, in the background: polls go on during a reload, and a
+//     reload never overwrites minutes a newer poll has written (ViewState). A reload is skipped if one is still running.
+// The writer inserts rows per second, with the rollups, in one transaction a second. No cache (R-LOAD-03 rule).
+// --set mixed: the 10 phase 2 views. --set tenants: 50 tenants, no filter.
+// Targets (fixed before measuring): polls p95 under 1 s and under 1 % of polls skipped; reloads reported, none over 5 s.
 async function soak() {
-  const nViews = Number(flag('views', '10')), seconds = Number(flag('seconds', '60')), warm = Number(flag('warmup', '10'));
+  const set = flag('set', 'mixed');
+  const seconds = Number(flag('seconds', '60')), warm = Number(flag('warmup', '10'));
   const rps = Number(flag('rps', '150')), poolSize = Number(flag('pool', '20'));
-  const perView = Number(flag('viewers', '1')), cacheMs = Number(flag('cache', '0'));
-  const views: View[] = Array.from({ length: nViews }, (_, i) => {
-    if (nViews === 10) return soakViews[i];
-    const v = soakViews[i % soakViews.length];   // more than 10: the same shapes on other tenants
-    const t = v.tenant ? `t${String(((Number(v.tenant.slice(1)) + 7 * Math.floor(i / 10) - 1) % 50) + 1).padStart(2, '0')}` : undefined;
-    return { ...v, tenant: t, name: `${v.name} #${i}` };
-  });
+  const reloadMs = Number(flag('reload-ms', '60000'));
+  const views = set === 'tenants' ? tenantViews : soakViews;
   const pool = makePool('api', poolSize);
-  const stopTicker = startHealthTicker(writer);
+  const stopTicker = startHealthTicker(writer, await seedStartedAt());
   const w = startWriter(writer, rps, variant === 'rollup2' ? 'split' : variant === 'rollup' ? 'wide' : 'none');
   const before = await windowInfo();
-  console.log(`soak: ${nViews} views x ${perView} viewers, cache ${cacheMs} ms, ${seconds}s (+${warm}s warm-up), ${rps} rows/s inserted, API pool ${poolSize}, variant ${variant}, rowsInWindow ${before.rowsInWindow}, seedAge ${before.seedAgeMin} min`);
+  console.log(`soak: set ${set}, ${views.length} viewers, ${seconds}s (+${warm}s warm-up), polls every 2 s, reload every ${reloadMs / 1000} s, ${rps} rows/s inserted, API pool ${poolSize}, variant ${variant}, rowsInWindow ${before.rowsInWindow}, seedAge ${before.seedAgeMin} min`);
   const t0 = performance.now();
-  // perView viewers watch each view. An optional per-process cache (R-LOAD-03) answers a request from a page that
-  // finished less than cacheMs ago, or shares a page that is still running, so identical views cost one page.
-  const viewers = views.flatMap((v) => Array.from({ length: perView }, (_, k) => ({ view: { ...v, name: perView > 1 ? `${v.name} #${k + 1}` : v.name }, key: JSON.stringify(v) })));
-  const cache = new Map<string, { p: Promise<unknown>; doneAt?: number }>();
-  let dbPages = 0, hits = 0, measuredHits = 0, measuredDb = 0;
-  const getPage = (view: View, key: string, measured: boolean) => {
-    const c = cache.get(key);
-    if (cacheMs && c && (c.doneAt === undefined || performance.now() - c.doneAt < cacheMs)) { hits++; if (measured) measuredHits++; return c.p as ReturnType<typeof runPage>; }
-    dbPages++; if (measured) measuredDb++;
-    const p = runPage(pool, view, variant);
-    if (cacheMs) { const e: { p: Promise<unknown>; doneAt?: number } = { p }; cache.set(key, e); void p.then(() => { e.doneAt = performance.now(); }); }
-    return p;
-  };
-  const stats = viewers.map(() => ({ times: [] as number[], skipped: 0, errors: 0, errSample: '' }));
+  const measured = () => performance.now() - t0 > warm * 1000;
+  let seq = 0;
+  type S = { first: number[]; polls: number[]; pollSkipped: number; pollErrors: number; reloads: number[]; reloadSlowest: number[]; reloadSkipped: number;
+             reloadErrors: number; errSample: string; fullBytes: number[]; fullGzip: number[]; pollBytes: number[] };
+  const stats: S[] = views.map(() => ({ first: [], polls: [], pollSkipped: 0, pollErrors: 0, reloads: [], reloadSlowest: [], reloadSkipped: 0, reloadErrors: 0, errSample: '', fullBytes: [], fullGzip: [], pollBytes: [] }));
   let running = true;
-  await new Promise<void>((resolve) => {
-    viewers.forEach(({ view, key }, i) => {
-      let busy = false;
-      // D-03: the interval runs from the start of each request, not from the end of the last response.
-      // If the previous page is still running when the next tick is due, that tick is skipped, never overlapped.
-      const fire = () => {
-        if (!running) return;
-        setTimeout(fire, 2000 * (0.9 + Math.random() * 0.2));
-        const measured = performance.now() - t0 > warm * 1000;
-        if (busy) { if (measured) stats[i].skipped++; return; }
-        busy = true;
-        const t = performance.now();
-        void getPage(view, key, measured).then((p) => {
-          busy = false;
-          if (measured) { if (p.error) { stats[i].errors++; stats[i].errSample = p.error; } else stats[i].times.push(performance.now() - t); }
-        });
-      };
-      setTimeout(fire, Math.random() * 2000);
-    });
-    setTimeout(() => { running = false; resolve(); }, (warm + seconds) * 1000);
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  const later = (f: () => void, msDelay: number) => { if (running) timers.push(setTimeout(f, msDelay)); };
+  views.forEach((view, i) => {
+    const st = stats[i], state = new ViewState();
+    let pollBusy = false, reloadBusy = false;
+    const poll = () => {
+      if (!running) return;
+      later(poll, 2000 * (0.9 + Math.random() * 0.2));
+      if (pollBusy) { if (measured()) st.pollSkipped++; return; }
+      pollBusy = true;
+      const n = ++seq, t = performance.now(), m = measured();
+      void runPage(pool, view, variant, 'poll').then((p) => {
+        pollBusy = false;
+        if (p.error) { if (m) { st.pollErrors++; st.errSample = p.error; } return; }
+        state.apply(p.response!, n);
+        if (m) { st.polls.push(performance.now() - t); st.pollBytes.push(p.jsonBytes!); }
+      });
+    };
+    const reload = () => {
+      if (!running) return;
+      later(reload, reloadMs * (0.9 + Math.random() * 0.2));
+      if (reloadBusy) { if (measured()) st.reloadSkipped++; return; }
+      reloadBusy = true;
+      const n = ++seq, t = performance.now(), m = measured();
+      void runPage(pool, view, variant, 'full').then((p) => {
+        reloadBusy = false;
+        if (p.error) { if (m) { st.reloadErrors++; st.errSample = p.error; } return; }
+        state.apply(p.response!, n);
+        if (m) { st.reloads.push(performance.now() - t); st.reloadSlowest.push(Math.max(...Object.values(p.parts))); st.fullBytes.push(p.jsonBytes!); st.fullGzip.push(p.gzipBytes!); }
+      });
+    };
+    const open = () => {
+      const n = ++seq, t = performance.now();
+      void runPage(pool, view, variant, 'full').then((p) => {
+        st.first.push(performance.now() - t);
+        if (p.error) { st.reloadErrors++; st.errSample = p.error; } else { state.apply(p.response!, n); st.fullBytes.push(p.jsonBytes!); st.fullGzip.push(p.gzipBytes!); }
+        poll();
+        later(reload, reloadMs * (0.9 + Math.random() * 0.2) - (performance.now() - t));
+      });
+    };
+    later(open, Math.random() * 2000);
   });
-  await new Promise((r) => setTimeout(r, 1500));
+  await new Promise((r) => setTimeout(r, (warm + seconds) * 1000));
+  running = false;
+  timers.forEach(clearTimeout);
+  await new Promise((r) => setTimeout(r, 3000)); // let requests in flight finish
   w.stop();
   const ws = w.stats();
-  const rows = viewers.map((v, i) => ({ view: v.view.name, n: stats[i].times.length, ...summary(stats[i].times), skipped: stats[i].skipped, errors: stats[i].errors, errSample: stats[i].errSample }));
-  const all = stats.flatMap((s) => s.times);
-  console.log('\nview'.padEnd(34) + 'pages   p50    p95    max  skipped errors');
-  for (const r of rows) console.log(r.view.padEnd(32) + String(r.n).padStart(5) + ms(r.p50).padStart(7) + ms(r.p95).padStart(7) + ms(r.max).padStart(7) + String(r.skipped).padStart(8) + String(r.errors).padStart(7));
-  const allSum = summary(all);
-  console.log(`\nALL pages: n ${allSum.n}, p50 ${ms(allSum.p50)}, p95 ${ms(allSum.p95)}, max ${ms(allSum.max)} ms`);
-  console.log(`viewer requests in the measured period: ${measuredDb + measuredHits}; pages that ran on the database: ${measuredDb} (${(measuredDb / seconds).toFixed(2)}/s); answered from the cache: ${measuredHits}`);
-  console.log(`writer: ${ws.batches} batches, ${ws.inserted} rows inserted, ${ws.errors} errors, batch p50 ${ms(pct(ws.lat, 0.5))} ms, p95 ${ms(pct(ws.lat, 0.95))} ms, max ${ms(Math.max(...ws.lat))} ms`);
+  const all = (f: (s: S) => number[]) => stats.flatMap(f);
+  const polls = all((s) => s.polls), reloads = all((s) => s.reloads), first = all((s) => s.first);
+  const pollSkipped = stats.reduce((a, s) => a + s.pollSkipped, 0), pollErrors = stats.reduce((a, s) => a + s.pollErrors, 0);
+  const reloadErrors = stats.reduce((a, s) => a + s.reloadErrors, 0), reloadSkipped = stats.reduce((a, s) => a + s.reloadSkipped, 0);
+  const over5 = all((s) => s.reloadSlowest).filter((x) => x >= 5000).length;
+  const skipPct = (100 * pollSkipped) / Math.max(1, polls.length + pollSkipped + pollErrors);
+  const ps = summary(polls), rs = summary(reloads), fs = summary(first);
+  console.log('\nview'.padEnd(26) + 'polls  p50    p95    max  skip  reloads  reload ms');
+  views.forEach((v, i) => { const s = stats[i]; console.log(v.name.padEnd(24) + String(s.polls.length).padStart(6) + ms(pct(s.polls, 0.5)).padStart(7) + ms(pct(s.polls, 0.95)).padStart(7) + ms(Math.max(...s.polls)).padStart(7) + String(s.pollSkipped).padStart(5) + String(s.reloads.length).padStart(8) + '  ' + s.reloads.map((x) => ms(x)).join(', ')); });
+  console.log(`\nPOLLS: ${polls.length} done (${(polls.length / seconds).toFixed(1)}/s, demand ${(views.length / 2).toFixed(1)}/s), p50 ${ms(ps.p50)}, p95 ${ms(ps.p95)}, max ${ms(ps.max)} ms; skipped ${pollSkipped} (${skipPct.toFixed(2)}%), errors ${pollErrors}`);
+  console.log(`  target p95 < 1000 ms: ${ps.p95 < 1000 ? 'met' : 'MISSED'}; target skipped < 1%: ${skipPct < 1 ? 'met' : 'MISSED'}`);
+  console.log(`RELOADS (measured period): ${reloads.length}, p50 ${ms(rs.p50)}, p95 ${ms(rs.p95)}, max ${ms(rs.max)} ms; slowest query >= 5 s in ${over5}; errors ${reloadErrors}${reloadErrors ? ' (' + stats.find((s) => s.errSample)?.errSample + ')' : ''}; skipped ${reloadSkipped}`);
+  console.log(`FIRST LOADS (warm-up): ${first.length}, p50 ${ms(fs.p50)}, p95 ${ms(fs.p95)}, max ${ms(fs.max)} ms`);
+  const fb = all((s) => s.fullBytes), fg = all((s) => s.fullGzip), pb = all((s) => s.pollBytes);
+  console.log(`response size: full p50 ${Math.round(pct(fb, 0.5) / 1024)} KB JSON (max ${Math.round(Math.max(...fb) / 1024)}), ${Math.round(pct(fg, 0.5) / 1024)} KB gzip (max ${Math.round(Math.max(...fg) / 1024)}); poll p50 ${Math.round(pct(pb, 0.5) / 1024)} KB JSON`);
+  console.log(`writer: ${ws.batches} batches, ${ws.inserted} rows inserted, ${ws.errors} errors${ws.errors ? ' (' + ws.errSample + ')' : ''}, batch p50 ${ms(pct(ws.lat, 0.5))} ms, p95 ${ms(pct(ws.lat, 0.95))} ms, max ${ms(Math.max(...ws.lat))} ms`);
   const after = await windowInfo();
-  save(`soak-${variant}-${nViews}v${perView}x${cacheMs ? 'c' : ''}`, { variant, nViews, perView, cacheMs, dbPagesMeasured: measuredDb, cacheHitsMeasured: measuredHits, seconds, warm, rps, poolSize, before, after, rows, all: allSum,
+  save(`soak3-${variant}-${set}`, { variant, set, viewers: views.length, seconds, warm, rps, poolSize, reloadMs, before, after,
+    polls: { ...ps, done: polls.length, perSecond: polls.length / seconds, demandPerSecond: views.length / 2, skipped: pollSkipped, skippedPct: skipPct, errors: pollErrors },
+    reloads: { ...rs, slowestQueryOver5s: over5, errors: reloadErrors, skipped: reloadSkipped }, firstLoads: fs,
+    sizes: { fullJsonP50: pct(fb, 0.5), fullJsonMax: Math.max(...fb), fullGzipP50: pct(fg, 0.5), fullGzipMax: Math.max(...fg), pollJsonP50: pct(pb, 0.5) },
+    perView: views.map((v, i) => ({ view: v.name, polls: summary(stats[i].polls), pollSkipped: stats[i].pollSkipped, reloads: stats[i].reloads, first: stats[i].first })),
     writer: { batches: ws.batches, inserted: ws.inserted, errors: ws.errors, p50: pct(ws.lat, 0.5), p95: pct(ws.lat, 0.95), max: Math.max(...ws.lat) } });
   stopTicker();
   await pool.end();
@@ -372,7 +442,9 @@ try {
   else if (cmd === 'accuracy') await accuracy();
   else if (cmd === 'plans') await plans();
   else if (cmd === 'soak') await soak();
-  else console.log('usage: node src/cli.ts checks | page | serial | accuracy | plans | soak [--variant exact|hist|rollup] [--runs N] [--views N] [--seconds N] [--rps N] [--pool N]');
+  else if (cmd === 'deltacheck') await deltacheck({ api, admin, writer, save, seedStartedAt });
+  else if (cmd === 'partcheck') await partcheck({ api, admin, writer, save });
+  else console.log('usage: node src/cli.ts checks | page | serial | accuracy | plans | soak | deltacheck | partcheck [--variant exact|hist|rollup|rollup2] [--runs N] [--only i,j] [--set mixed|tenants] [--seconds N] [--rps N] [--pool N]');
 } finally {
   await Promise.all([api.end(), admin.end(), writer.end()]);
 }

@@ -1,0 +1,20 @@
+soak: set mixed, 10 viewers, 60s (+10s warm-up), polls every 2 s, reload every 60 s, 150 rows/s inserted, API pool 20, variant rollup2, rowsInWindow 2990991, seedAge 5 min
+
+view                     polls  p50    p95    max  skip  reloads  reload ms
+op all                      31     37    126    296    0       1  955
+op vendor v1                30     38     48     58    0       1  431
+op withdrawal>=300ms        30     38    164    327    0       1  1486
+t01                         30     28     60     79    0       1  199
+t02 purchase                31     29     94    226    0       1  726
+t03 >=200ms                 30     28     33    104    0       1  383
+t10                         30     29    113    117    0       1  322
+t20                         30     29     45    383    0       1  140
+t30 transfer                30     28     40    101    0       1  84
+t40                         30     29     34    111    0       1  132
+
+POLLS: 302 done (5.0/s, demand 5.0/s), p50 31, p95 60, max 383 ms; skipped 0 (0.00%), errors 0
+  target p95 < 1000 ms: met; target skipped < 1%: met
+RELOADS (measured period): 10, p50 322, p95 1486, max 1486 ms; slowest query >= 5 s in 0; errors 0; skipped 0
+FIRST LOADS (warm-up): 10, p50 2086, p95 3345, max 3345 ms
+response size: full p50 303 KB JSON (max 572), 33 KB gzip (max 95); poll p50 27 KB JSON
+writer: 73 batches, 10950 rows inserted, 0 errors, batch p50 14 ms, p95 47 ms, max 246 ms

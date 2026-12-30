@@ -23,6 +23,7 @@ export interface View {
   vendor?: string;
   family?: string;
   minLatency?: number;
+  outcomeClass?: string;
 }
 
 // One request, as the API does it: a read-only transaction, the scope set for this transaction only

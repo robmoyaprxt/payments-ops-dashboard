@@ -15,6 +15,8 @@ Design decisions are in `.kiro/specs/payments-ops-dashboard/design.md` (D-xx). T
 | 2026-12-29 ~16:25 | 1 Design (second independent review) | Claude Code | Claude Opus 5.6 | Second review of requirements draft 4 and design draft 3 at commit 0d47559. Six points, given to Kiro by Roberto |
 | 2026-12-29 16:25 | 1 Design | Kiro CLI | Claude Opus 5.5 | Applied the second review: requirements draft 5, design draft 4 |
 | 2026-12-29 16:27 | 2 Measurement | Kiro CLI | Claude Sonnet 5.5 | Phase 2 started: test whether PostgreSQL serves the full page within 1 s p95 (R-VIEW-07, A-07, Q-02). Mid-cost model, as the model rules say for work checked by running it |
+| 2026-12-29 ~18:15 | 2 Measurement (third independent review) | Claude Code | Claude Opus 5.6 | Review of the phase 2 results and spec changes, with extra read-only runs on the benchmark database. Seven points, given to Kiro by Roberto |
+| 2026-12-29 18:20 | 2 Measurement (last round) | Kiro CLI | Claude Opus 5.5 | Commented on the seven points, then applied Roberto's decisions to schema, harness and spec, and ran the last measurement round (`docs/measurements.md` section 13). Stronger model because the round changed the specification as well as measuring it |
 
 ## How models are chosen
 
@@ -122,3 +124,30 @@ done on the phase 2 model, not on the stronger model the rules ask for; Roberto'
 | Transaction-list index in 001; row-level security `nullif` in 002; split rollups in 004 | db/schema |
 | Known limits: the filtered operator view misses on 4 CPUs; 10 distinct views do not hold 1 s on 4 or 8 CPUs; event-to-screen delay not yet measured | requirements.md 4a, design.md section 7 |
 
+
+## Third independent review (Claude Code, Claude Opus 5.6)
+
+Seven points from a review of phase 2, with the reviewer's own read-only runs, passed to Kiro by Roberto. Kiro agreed with all
+seven and raised gaps; Roberto decided each, with corrections. Applied in requirements draft 7, design draft 6, `db/schema` and
+`bench/`. Results in `docs/measurements.md` section 13. Committed after Roberto approved the results with two changes (last rows below).
+
+| # | Point | Decision | Change made | Rejected option or refinement |
+|---|---|---|---|---|
+| 1 | Polling 24 hours every 2 s does not scale (50 tenants: 7.2 of 25 pages a second); poll the last 5 minutes, reload every 60 s with jitter; histograms for every view | Accepted | D-03 delta polling; R-VIEW-01 reworded; per-minute histograms for every view (D-07); `bench/src/client.ts` merge rule | Kiro raised that breakdowns would break R-VIEW-01. Roberto: each breakdown shows "last 5 min" (within 5 s) and "24 h" (about 70 s). Roberto added: reloads in the background never overwrite minutes a newer poll wrote; report the full response size; state the histogram error as up to about 8% (not the 2% Kiro quoted from one view) with the per-minute p99 warning |
+| 2 | Coverage recalculated over 24 h on every poll | Accepted | `minute_coverage(from, to)` replaces `v_minute_coverage` | Kiro proposed a 15-minute lookback for the expected instances. Roberto rejected it: a gap longer than 15 minutes would look complete in polls and incomplete after reloads. An instance run is expected from its `started_at`; tested with a 20-minute gap. Kiro replaced the lookback for drops with a lookup of the run's last health event before the window |
+| 3 | A counts-only rollup for the family breakdown; include it in the page timing | Accepted | `txn_rollup_fam_1m`, query 3f, in the page timing | Refinement (Kiro, approved): authorization and financial requests only, per R-DATA-10. Found: the phase 2 rollup page had no family breakdown, so its 0.37 s left it out |
+| 4 | The R-VIEW-07 exception covers every filter other than tenant and vendor; test outcome-class filters; 1 s for the first load, a separate poll target | Accepted | R-VIEW-07 and R-LOAD-04 reworded; outcome-class filter added | Targets set by Roberto before measuring: first load p95 under 1 s (tenant or vendor filters only), poll p95 under 250 ms; under load poll p95 under 1 s and under 1% skipped; reloads reported, none at 5 s; a miss is reported, not retargeted |
+| 5 | Partition upkeep: ingest role without owning the tables, include the rollups, drop independent of the session time zone | Accepted | Owner-rights functions in `003_partitions.sql`; `npm run partcheck` | Kiro added the lock timeout and allowlist. Roberto: allowlist of five tables (the family rollup is new) and the drop refuses any cutoff newer than 24 hours. Kiro added a 48-partition limit on create. The time-zone bug was confirmed: the first version dropped 11 in-window partitions in Kolkata |
+| 6 | Exclude network messages from rollup breakdowns | Accepted | Q3 on the rollup filters `message_class <> 'network'` | - |
+| 7 | Move the 1 s cache back to design only if delta polling makes it unnecessary | Accepted as a rule, then overridden | By the rule it stayed, because the 50-tenant run missed. Roberto then moved R-LOAD-03 to design only, because it does not help distinct views. Slice count 34 prototype, 5 part, 11 design only | Rejected: a shared-view run (Roberto: 50 distinct views is the harder case) |
+
+### Last measurement round (Kiro CLI, Claude Opus 5.5, 18:20 to 18:46)
+
+| Time | Item | What happened | Taken by |
+|---|---|---|---|
+| 18:20 | Approval | Roberto approved the edits, tests and a reseed; no commit; last round, misses recorded as known limits | Roberto |
+| ~18:30 | Harness bugs found | The health ticker gave each health event a new `started_at`, which the `started_at` coverage rule would have read as a new instance run every 5 s; fixed to the seed's start time. The benchmark reset relied on dropping every partition, which the new guard refuses; the reset now drops partitions directly as the administrator | Kiro |
+| 18:34 | Reseed | 3.0 M events, three rollups built (family rollup 394 k rows, 55 MB) | Kiro |
+| 18:36 to 18:39 | Checks | checks 30/30, rollupcheck 34/34, partcheck 25/25, deltacheck 29/29. Two deltacheck failures on the first run were errors in the test's expectations (a synthetic minute count and the late-event count without the approved filter), corrected and rerun | Kiro |
+| 18:39 to 18:46 | Measurements | One viewer: every target met; exception views 0.2 to 2.2 s first load. 10 mixed views: met. 50 tenant viewers: poll p95 1.5 s and 1.74% skipped, missed; recorded as a known limit. First loads for 50 viewers opening within 2 s took up to 8 s; per-query times against the 5 s timeout were not recorded | Kiro, by Roberto's rule |
+| after 18:46 | Results approved | Approved with two changes: each viewer's first reload at a random point in its first 60 s, then every 60 s with 10% jitter (D-03, untested until phase 5, the miss kept as measured); R-LOAD-03 moved to design only, overriding the cache rule. No more measurements in phase 2. Commit approved | Roberto |

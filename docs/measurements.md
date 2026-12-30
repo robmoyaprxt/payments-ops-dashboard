@@ -4,7 +4,10 @@ Question: can PostgreSQL serve the full dashboard page over 24 hours of data wit
 Run 2026-12-29, 16:27 to 17:43 US Central, by Kiro (Claude Sonnet 5.5). Scripts: `bench/`. Schema: `db/schema/`.
 Raw results: `bench/results/` (JSON and logs) and `bench/results/plans/` (query plans).
 Table names: sections 1 to 11 call the first, wide rollup `txn_rollup_1m`. It is now `txn_rollup_wide_1m` (a comparison only), and `txn_rollup_1m` is the narrow counts table of the adopted design (section 12).
-Status: reviewed and decided by Roberto (4 decisions, section 11). The decisions are applied in `requirements.md` draft 6 and `design.md` draft 5.
+Status: reviewed and decided by Roberto (4 decisions, section 11), applied in `requirements.md` draft 6 and `design.md` draft 5.
+A third review (Claude Code, Claude Opus 5.6) led to a last measurement round on 2026-12-29, 18:30 to 18:46, by Kiro (Claude Opus 5.5):
+section 13, applied in `requirements.md` draft 7 and `design.md` draft 6. Sections 1 to 12 describe the earlier design (24-hour polls);
+section 13 supersedes their figures where the two differ.
 
 ## 1. Answer in short
 
@@ -209,3 +212,122 @@ row, with outcome class), kept as `txn_rollup_wide_1m` (`bench/sql/rollup_wide_d
 
 The latency query is no longer the slowest part: for the operator page Q3 (breakdowns, 334 ms) now is. The split design takes about 1 page a second per CPU on this
 hardware (232 pages in 60 s on 4 CPUs). The 10-view case still misses 1 s p95 (3.5 s).
+
+## 13. Third review round: delta polling, family rollup, coverage window, partition upkeep
+
+Run 2026-12-29, 18:30 to 18:46 US Central, by Kiro (Claude Opus 5.5), after Roberto approved the third review's seven points
+with his corrections. Same machine, container (4 CPUs, 6 GB), settings and seed method as sections 2 to 12; reseeded at 18:34
+(3.0 M events). Targets were fixed before measuring. This was the last measurement round: misses are recorded, not retried.
+Raw results: `bench/results/` (`page3-*`, `soak3-*`, `deltacheck-*`, `partcheck-*`, `checks-*`, `rollupcheck-*` from 00-36Z on)
+and the console logs in `bench/results/r3/`.
+
+### What changed before measuring
+
+| Change | Where |
+|---|---|
+| Delta polling: a first load of 24 hours; polls of the last 5 minutes replace those minutes; a background reload of 24 hours every 60 s with 10% jitter. Each request takes a sequence number when it starts; a minute is replaced only by a later request | `bench/src/client.ts`, `queries.ts` (`mode`) |
+| Every view returns per-minute latency histograms, including views that read events (sparse bucket and count) | `queries.ts` Q2 |
+| Family rollup `txn_rollup_fam_1m` (authorization and financial only), kept by the writer in the same statement; family breakdown from it (query 3f) | `db/schema/004_rollup.sql`, `background.ts` |
+| Rollup breakdowns exclude network messages | `queries.ts` Q3 |
+| Outcome-class filter added; every filter other than tenant and vendor reads events | `queries.ts`, `views.ts` |
+| Coverage: `minute_coverage(from, to)` replaces the view `v_minute_coverage`; instance runs are expected from `started_at` | `db/schema/002_rls_and_views.sql` |
+| Partition upkeep: owner-rights functions, ingest role only, five-table allowlist, 24-hour drop guard, 48-partition create limit, UTC parsing, 1 s lock timeout | `db/schema/003_partitions.sql` |
+| Harness: the health ticker used `now() - 30 h` as `started_at` on every tick (a new instance run each time); it now uses the seed's start time | `background.ts` |
+| Benchmark reset drops partitions directly as the administrator, because the drop function now refuses it | `bench/sql/seed.sql`, `backfill_rollup*.sql` |
+
+### Correctness checks: all pass
+
+| Check | Result |
+|---|---|
+| `npm run checks` (row-level security, access, coverage, page counts for 9 views) | 30 of 30 |
+| `npm run rollupcheck` (three rollups against the events; rollup breakdowns equal the events' breakdowns; no network rows; row-level security on each rollup) | 34 of 34 |
+| `npm run deltacheck` | 29 of 29 |
+| `npm run partcheck` | 25 of 25 |
+
+`deltacheck`:
+- **Order of responses:** a reload that started before a poll and finished after it kept the poll's 5 minutes. In the live part, all four views had 5 of 5 minutes kept from newer polls while their reload ran.
+- **Delta equals full:** after 20 s of polls at 150 inserts a second, a background reload and 150 late events (10 minutes old), the state equals a fresh full load. Every one of 1,440 minutes, the totals, the window p50/p95/p99, the coverage and the 100 list rows matched, for the operator, small tenant t10, operator family=purchase and busy tenant t01 outcome=declined.
+- **Late events:** polls did not show them (2,536 approved in the late minutes). After the reload the state held 2,686, equal to the database.
+- **Coverage, 5 minutes against 24 hours:** equal on the shared minutes at 4 window positions, including a window that starts on a drop minute (its drops counted) and one that starts inside the seeded 4-minute gap.
+- **Planted 20-minute gap** (one instance, one partition, rolled back afterwards): the poll shows `0 0 0 12 12` for its 5 minutes, the same as the reload, and the reload shows all 20 gap minutes at 0. Coverage took 13 ms for 5 minutes and 233 ms for 24 hours (operator, all partitions).
+
+`partcheck`:
+- **Ownership:** the ingest role creates and drops partitions on all five tables but cannot drop a partition directly, because it does not own it.
+- **Allowlist and permissions:** `vendor_link` and another partitioned table owned by `ops_owner` are refused. The API role cannot run upkeep.
+- **Guards:** drop refuses a cutoff of now, 23 h ago and 23 h 59 min ago, and accepts exactly 24 h ago. Create refuses 49 hours in one call.
+- **Session time zone:** in UTC, America/Chicago and Asia/Kolkata the drop removed exactly the partitions whose UTC hour had ended by the cutoff, and new partitions had UTC bounds that match their names. The first version, run the same way: correct in UTC. In Chicago it kept 1 partition it should have dropped. In Kolkata it **dropped 11 partitions inside the 24-hour window**.
+- **Lock timeout:** while a page query held `txn_event`, create and drop each gave up after 1.0 s. A page query that arrived meanwhile waited 0.8 s.
+
+### One viewer at a time (30 runs after 5 warm-up, p50 / p95 / max, ms)
+
+Targets: first load p95 under 1 s for views filtered only by tenant or vendor; poll p95 under 250 ms for every view.
+
+| View | Reads | First load (24 h) | Poll (5 min) | Full response, JSON / gzip | Verdict |
+|---|---|---|---|---|---|
+| Operator, no filter | rollups | 514 / **564** / 577 | 34 / **35** / 36 | 572 / 95 KB | Met, met |
+| Operator, vendor v1 | rollups | 426 / **523** / 541 | 34 / **36** / 37 | 459 / 66 KB | Met, met |
+| Busy tenant t01 | rollups | 158 / **187** / 188 | 25 / **27** / 27 | 410 / 56 KB | Met, met |
+| Small tenant t10 | rollups | 122 / **170** / 170 | 24 / **26** / 26 | 304 / 33 KB | Met, met |
+| Operator, family=withdrawal, latency>=300 ms | events | 1243 / 1342 / 1428 | 32 / **46** / 51 | 245 / 23 KB | Exception, met |
+| Operator, family=purchase | events | 2056 / **2180** / 2506 | 34 / **37** / 39 | 551 / 90 KB | Exception, met |
+| Operator, outcome=declined | events | 1198 / 1283 / 1284 | 33 / **36** / 36 | 371 / 52 KB | Exception, met |
+| Operator, outcome=timeout | events | 1237 / 1314 / 1346 | 32 / **34** / 35 | 177 / 14 KB | Exception, met |
+| Busy tenant t01, outcome=declined | events | 180 / 201 / 203 | 23 / **26** / 26 | 263 / 29 KB | Exception, met |
+
+- **Operator first load slower than in phase 2:** 0.56 s p95 against 0.37 s in section 12. Part of the difference is that it now includes the family breakdown (3f, 0.21 s p95 in the page) and the 24-hour coverage function (Q5, 0.52 s p95 in the page, its slowest query). The section 12 figure omitted the family breakdown: that rollup page returned `family = NULL`.
+- **family=purchase (2.2 s):** this filter matches 70% of events, so the scan is nearly the full table. The reviewer measured 2.1 s.
+- **Poll response:** about 30 KB JSON (5 KB gzip) for the operator view.
+
+### Under load (60 s after 10 s warm-up, 150 inserts a second, API pool 20, no cache)
+
+Targets: polls p95 under 1 s and under 1% of polls skipped; reload times reported, none may reach the 5 s statement timeout.
+Every viewer opens at a random moment in the first 2 s (full load), polls every 2 s ±10% from the start of each request (a tick is
+skipped while the previous poll runs), and reloads every 60 s ±10% from the open, in the background.
+
+| | 10 mixed views (phase 2 set) | 50 tenant viewers |
+|---|---|---|
+| Polls done / demanded a second | 5.0 / 5.0 | 24.5 / 25.0 |
+| Polls p50 / p95 / max | 31 / **60** / 383 ms | 30 / **1500** / 2318 ms |
+| Polls skipped | **0 (0.00%)** | **26 (1.74%)** |
+| Poll targets | **Met** | **Missed** (both) |
+| Reloads in the measured minute: n, p50 / p95 / max | 10, 322 / 1486 / 1486 ms | 50, 1654 / 2452 / 2739 ms |
+| Reloads with a query at 5 s or more; errors | 0; 0 | 0; 0 |
+| First loads (warm-up, all within 2 s): p50 / max | 2086 / 3345 ms | 4048 / 7964 ms (up to 8 s) |
+| First loads with a query at 5 s or more | Not recorded (page total only) | Not recorded (page total only) |
+| Full response p50 (max), JSON / gzip | 303 (572) / 33 (95) KB | 303 (410) / 33 (56) KB |
+| Writer batch p50 / p95, errors | 14 / 47 ms, 0 | 14 / 212 ms, 0 |
+
+- **10 mixed views:** in phase 2, polling 24 hours, the same 10 views got 3.9 pages a second with all pages at p95 3.5 s (section 12).
+- **Why 50 tenants missed (our reading, not measured separately):** the median poll is 30 ms but p95 is 1.5 s for nearly every viewer. All 50 viewers opened within 2 s, so all 50 reloads fell between about 54 and 68 s after opening. Each reload takes 1.7 s at p50, so the reloads saturate the 4 CPUs for that stretch and the polls inside it wait.
+  - **Untested remedies:** spread the reloads further (a longer period or more jitter), or the steps in design section 4 (more CPU on the reader, a shared snapshot).
+  - **Why no rerun:** this was the last round, so neither was tried, and the targets were not changed.
+- **First loads:** when the 50 viewers opened within 2 s, first loads took up to 8.0 s (p50 4.0 s). The time includes waiting for one of the 20 pooled connections (50 pages of 6 queries). The harness recorded only the page total for first loads, so whether any single query passed the 5 s statement timeout is not known. The run lifted the timeout to 60 s for measurement, and no first load failed.
+- **After this round (no new measurement):** Roberto chose to schedule each viewer's first reload at a random point in its first 60 s, then every 60 s with 10% jitter (D-03). It is untested until phase 5, and the 50-tenant miss above stays as measured.
+- **Writer batch:** p50 14 ms against about 140 ms in phase 2, although it now updates three rollups. We did not isolate the cause. The likely reason is that the database was out of CPU during the phase 2 runs and is not here. Its p95 rose to 212 ms during the 50-tenant reload burst.
+- **Cache (R-LOAD-03):** by the agreed rule the cache would have stayed in the prototype, because the 50-tenant run missed. Roberto overrode the rule and moved it to design only, because it does not help distinct views.
+
+### Sizes
+
+| Object | Rows | Size |
+|---|---|---|
+| `txn_rollup_1m` | 367 k | 52 MB |
+| `txn_rollup_lat_1m` | 146 k | 52 MB |
+| `txn_rollup_fam_1m` (new) | 394 k | 55 MB |
+
+The family rollup is larger than the counts rollup: it covers authorization and financial requests only, but splits them over
+five families, where the counts rollup splits them over two message classes. The three rollups total about 160 MB against 926 MB for the events with their indexes.
+
+### Histogram accuracy, now used by every view
+
+From section 9 and this round's `rollupcheck`:
+- **Whole window:** within about 8%. Operator 8.1% / 7.4% / 4.5% for p50 / p95 / p99; the other views 2 to 8%.
+- **Per-minute p99:** not reliable for tenants with about 30 to 200 events a minute (errors up to 83% in one minute).
+- **Filtered views:** these now use histograms too, so their percentiles carry the same error.
+
+### Known limits after this round
+
+- 50 tenant viewers on 4 CPUs miss both poll targets (p95 1.5 s, 1.74% skipped), with reloads that coincide. The spread first reload chosen afterwards is untested until phase 5.
+- First loads for 50 viewers opening within 2 s take up to 8 s; per-query times against the 5 s timeout were not recorded.
+- A first load with any filter other than tenant or vendor takes 1.3 to 2.2 s for the operator (accepted exception).
+- Breakdowns' "24 h" figures and late events wait up to about 70 s for the next reload (R-VIEW-01, by design).
+- Everything in section 10 still applies: unknown Aurora instance class, data in memory, one client process, no pipeline.

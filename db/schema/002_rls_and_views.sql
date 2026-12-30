@@ -43,8 +43,8 @@ CREATE POLICY api_select ON vendor_link FOR SELECT TO ops_api USING (
 DROP POLICY IF EXISTS writer_all ON vendor_link;
 CREATE POLICY writer_all ON vendor_link FOR ALL TO ops_writer USING (true) WITH CHECK (true);
 
--- instance_health: platform operators only. Tenants read only the two views below.
--- ENABLE without FORCE: the views run as the owner, which is exempt, and expose only minute-level coverage.
+-- instance_health: platform operators only. Tenants read only the coverage function and the data-age view below.
+-- ENABLE without FORCE: the function and the view run as the owner, which is exempt, and expose only minute-level data.
 ALTER TABLE instance_health ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS api_select ON instance_health;
 CREATE POLICY api_select ON instance_health FOR SELECT TO ops_api USING (
@@ -52,40 +52,61 @@ CREATE POLICY api_select ON instance_health FOR SELECT TO ops_api USING (
 DROP POLICY IF EXISTS writer_insert ON instance_health;
 CREATE POLICY writer_insert ON instance_health FOR INSERT TO ops_writer WITH CHECK (true);
 
--- Coverage of each minute per Kafka partition (R-VIEW-09): the smallest health-event count over the
--- instances (12 are expected per minute), and whether any instance reported drops. No instance names,
--- no counts of drops.
--- An instance counts as expected in every minute between its first and its last health event. When fewer
--- instances reported in a minute than were expected, the minute counts 0 health events, so a silent instance
--- cannot make the minute look complete. A minute in which no instance reported at all has no row here; the
--- API shows it as "no data", or "partial" when events exist for it.
-CREATE OR REPLACE VIEW v_minute_coverage AS
-WITH span AS MATERIALIZED (
-    SELECT instance_id, kafka_partition,
-           date_trunc('minute', min(sent_at)) AS first_minute,
-           date_trunc('minute', max(sent_at)) AS last_minute
-      FROM instance_health
-     GROUP BY instance_id, kafka_partition),
-per_minute AS (
-    SELECT instance_id, kafka_partition, started_at, date_trunc('minute', sent_at) AS minute,
-           count(*) AS received, max(dropped_total) AS dropped_max
-      FROM instance_health
+-- Coverage of each minute per Kafka partition (R-VIEW-09), for the requested window only: the smallest health-event
+-- count over the instances (12 are expected per minute), and whether any instance reported drops. No instance names,
+-- no counts of drops. A function rather than a view, because a view cannot take the window as a parameter, and
+-- the phase 2 view read all 24 hours on every request (the minute filter could not pass its window function).
+--
+-- An instance run is (instance_id, kafka_partition, started_at). A run is expected in every minute from its
+-- started_at (or the window start, if later) to its last health event in the window. Using started_at, not the
+-- first health event the query happens to see, gives a 5-minute poll and a 24-hour reload the same answer when a
+-- gap is longer than the poll window. When fewer runs reported in a minute than were expected, the minute counts
+-- 0 health events, so a silent instance cannot make the minute look complete. A minute in which no instance
+-- reported at all has no row; the API shows it as "no data", or "partial" when events exist for it.
+-- Drops in a minute: the rise of the cumulative counter since the previous minute with health events of the same
+-- run. For the first minute in the window the previous value is the run's last health event before the window,
+-- read through the primary key, so a short window counts the same drops as a long one.
+-- Runs as the owner (SECURITY DEFINER), who is exempt from the instance_health policy (ENABLE without FORCE).
+-- Only ops_api may call it. It returns minute-level coverage only.
+DROP VIEW IF EXISTS v_minute_coverage;
+CREATE OR REPLACE FUNCTION minute_coverage(p_from timestamptz, p_to timestamptz, p_partition smallint DEFAULT NULL)
+RETURNS TABLE (minute timestamptz, kafka_partition smallint, health_events integer, had_drops boolean)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ops_metrics, pg_catalog AS $f$
+WITH per_minute AS (
+    SELECT h.instance_id, h.kafka_partition AS part, h.started_at, date_trunc('minute', h.sent_at) AS m,
+           count(*)::int AS received, max(h.dropped_total) AS dropped_max
+      FROM instance_health h
+     WHERE h.sent_at >= p_from AND h.sent_at < p_to
+       AND (p_partition IS NULL OR h.kafka_partition = p_partition)
      GROUP BY 1, 2, 3, 4),
-per_instance AS (
-    -- Drops in a minute: the rise of the cumulative counter since the previous minute with events. The window
-    -- runs over one row per instance, partition and minute (about 17 000 a day), not over every health event.
-    SELECT minute, instance_id, kafka_partition, received,
-           dropped_max - coalesce(lag(dropped_max) OVER (
-               PARTITION BY instance_id, kafka_partition, started_at ORDER BY minute), dropped_max) AS drops
-      FROM per_minute)
-SELECT p.minute, p.kafka_partition,
-       CASE WHEN count(*) < e.expected THEN 0 ELSE min(p.received) END AS health_events,
-       bool_or(p.drops > 0) AS had_drops
-  FROM per_instance p
-  CROSS JOIN LATERAL (SELECT count(*)::int AS expected FROM span s
-                       WHERE s.kafka_partition = p.kafka_partition
-                         AND p.minute BETWEEN s.first_minute AND s.last_minute) e
- GROUP BY p.minute, p.kafka_partition, e.expected;
+runs AS (
+    SELECT instance_id, part, started_at,
+           greatest(date_trunc('minute', started_at), date_trunc('minute', p_from)) AS first_m,
+           max(m) AS last_m
+      FROM per_minute GROUP BY 1, 2, 3),
+prev AS (
+    SELECT r.instance_id, r.part, r.started_at, b.dropped_total
+      FROM runs r
+      CROSS JOIN LATERAL (SELECT h.dropped_total FROM instance_health h
+                           WHERE h.instance_id = r.instance_id AND h.kafka_partition = r.part
+                             AND h.sent_at < p_from AND h.sent_at >= r.started_at AND h.started_at = r.started_at
+                           ORDER BY h.sent_at DESC LIMIT 1) b),
+d AS (
+    SELECT p.m, p.part, p.received,
+           p.dropped_max - coalesce(lag(p.dropped_max) OVER (PARTITION BY p.instance_id, p.part, p.started_at ORDER BY p.m),
+                                    pr.dropped_total, p.dropped_max) AS drops
+      FROM per_minute p
+      LEFT JOIN prev pr USING (instance_id, part, started_at))
+SELECT d.m, d.part,
+       (CASE WHEN count(*) < e.expected THEN 0 ELSE min(d.received) END)::int,
+       bool_or(d.drops > 0)
+  FROM d
+  CROSS JOIN LATERAL (SELECT count(*)::int AS expected FROM runs r
+                       WHERE r.part = d.part AND d.m BETWEEN r.first_m AND r.last_m) e
+ GROUP BY d.m, d.part, e.expected
+$f$;
+REVOKE ALL ON FUNCTION minute_coverage(timestamptz, timestamptz, smallint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION minute_coverage(timestamptz, timestamptz, smallint) TO ops_api;
 
 -- Data age (R-VIEW-06): newest health event per partition in the last 10 minutes.
 CREATE OR REPLACE VIEW v_data_age AS
@@ -94,7 +115,7 @@ SELECT kafka_partition, max(sent_at) AS newest_health_event
  WHERE sent_at >= now() - interval '10 minutes'
  GROUP BY kafka_partition;
 
-GRANT SELECT ON txn_event, source_registry, vendor_link, v_minute_coverage, v_data_age TO ops_api;
+GRANT SELECT ON txn_event, source_registry, vendor_link, v_data_age TO ops_api;
 GRANT SELECT, INSERT ON txn_event TO ops_writer;
 GRANT INSERT ON instance_health TO ops_writer;
 GRANT SELECT, INSERT, UPDATE ON vendor_link TO ops_writer;

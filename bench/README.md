@@ -1,7 +1,8 @@
 # Phase 2 measurements
 
-Question: can PostgreSQL serve the full dashboard page (about 5 queries) over 24 hours and 3 million rows within
-1 s at p95? (R-VIEW-07, A-07, Q-02.) Results and conclusions are in `docs/measurements.md`.
+Question: can PostgreSQL serve the full dashboard page (about 6 queries) over 24 hours and 3 million rows within
+1 s at p95, and polls of the last 5 minutes within 250 ms? (R-VIEW-07, R-LOAD-04, A-07, Q-02.) Results and conclusions are
+in `docs/measurements.md`; the delta-polling round after the third review is its section 13.
 
 Needs Docker and Node 24 or later (TypeScript runs directly). The database is local, throwaway and synthetic.
 
@@ -11,18 +12,19 @@ Needs Docker and Node 24 or later (TypeScript runs directly). The database is lo
 npm install
 psql ... < sql/backfill_rollup.sql   # builds the rollups from the seeded events (setup.sh creates the empty tables)
 npm run checks      # row-level security and correctness checks, as the API role
-npm run page -- --variant exact      # full page, 4 views, 10 warm-up + 30 timed runs each, events only
-npm run page -- --variant hist       # same, with the width_bucket latency histogram
-npm run page:rollup                  # same, reading the split rollups (db/schema/004_rollup.sql)
+npm run page -- --variant exact      # same views, events only with exact percentiles (phase 2 comparison)
+npm run page:rollup                  # first load (24 h) and poll (5 min) for 9 views, reading the rollups (db/schema/004_rollup.sql)
 npm run accuracy    # exact percentiles against the histogram
 npm run plans -- --variant exact     # EXPLAIN (ANALYZE, BUFFERS) for every query, saved in results/plans
-npm run soak -- --views 10           # 10 views polling every 2 s for 60 s while inserting 150 rows/s (events only)
-npm run soak:rollup                  # same with the split rollups, updated by the writer in the same statement
-npm run rollupcheck                  # rollup counts and histograms against the events
+npm run soak:rollup                  # 10 mixed views: polls of 5 min every 2 s, background reloads every 60 s, 150 rows/s
+npm run soak:tenants                 # same with 50 tenant viewers
+npm run rollupcheck                  # the three rollups and their breakdowns against the events
+npm run deltacheck                   # polls plus reloads equal a full load; coverage for 5 min equals 24 h; 20-minute gap
+npm run partcheck                    # partition upkeep as the ingest role: allowlist, 24 h guard, time zones, lock timeout
 ```
 
 - `sql/seed.sql`: the data generator. Day/night curve, 4 busy tenants and 46 small ones at 15:2, one vendor per tenant.
-- `src/queries.ts`: the page queries, as the API would send them. `src/db.ts`: pools and the per-request scope.
+- `src/queries.ts`: the page queries and the API response, for a full load or a poll. `src/client.ts`: what the console holds and how polls and reloads merge. `src/db.ts`: pools and the per-request scope. `src/checks3.ts`: `deltacheck` and `partcheck`.
 - The schema is in `../db/schema` and is meant to be reused by the prototype.
 - Re-seed before a run if the seed is older than about 20 minutes, so the window still holds a full 24 hours.
   Each result file records the seed age and the rows inside the window.
@@ -31,5 +33,5 @@ npm run rollupcheck                  # rollup counts and histograms against the 
 Other scripts: `run-batch3.sh` to `run-batch6.sh` are the orchestrated runs behind `docs/measurements.md` (results in `results/`,
 `results/b4/` to `results/b6/`; batch 6 is the wide against split rollup comparison). `sql/rollup_wide_ddl.sql` and
 `sql/backfill_rollup_wide.sql` keep the first, wide rollup (`txn_rollup_wide_1m`) for that comparison. Variants: `exact`, `hist`,
-`rollup` (wide), `rollup2` (split, adopted).
+`rollup` (wide), `rollup2` (split, adopted). The phase 2 soak results came from the earlier 24-hour polling loop, which `soak` no longer runs. The wide comparison still loads (`sql/backfill_rollup_wide.sql`) into one all-time partition, because the upkeep functions accept only the adopted tables.
 

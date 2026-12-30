@@ -1,0 +1,77 @@
+variant=rollup2 runs=30 warmup=5 rowsInWindow=3004747 seedAge=8.3 min
+
+== operator, family=withdrawal, latency>=300 ms, first load (24 h)  30 ok, 0 errors; no target (known exception)
+  page     p50   1243  p95   1342  max   1428 ms   response 245 KB JSON, 23 KB gzip
+  q3       p50    802  p95   1140  max   1262 ms   rows 589
+  q1       p50    934  p95   1194  max   1228 ms   rows 3218
+  q4       p50    818  p95   1170  max   1182 ms   rows 100
+  q5       p50    980  p95   1291  max   1409 ms   rows 1456
+  q2       p50   1116  p95   1295  max   1324 ms   rows 5531
+== operator, family=withdrawal, latency>=300 ms, poll (5 min)  30 ok, 0 errors; met (< 250 ms)
+  page     p50     32  p95     46  max     51 ms   response 12 KB JSON, 2 KB gzip
+  q3       p50     10  p95     17  max     23 ms   rows 21
+  q4       p50     11  p95     16  max     25 ms   rows 35
+  q1       p50     11  p95     17  max     25 ms   rows 3
+  q2       p50     11  p95     18  max     24 ms   rows 6
+  q5       p50     32  p95     46  max     51 ms   rows 22
+
+== operator, family=purchase, first load (24 h)  30 ok, 0 errors; no target (known exception)
+  page     p50   2056  p95   2180  max   2506 ms   response 551 KB JSON, 90 KB gzip
+  q4       p50     11  p95     15  max     15 ms   rows 100
+  q5       p50    973  p95   1470  max   1515 ms   rows 1456
+  q3       p50   1366  p95   1793  max   1864 ms   rows 1077
+  q1       p50   1611  p95   1995  max   2065 ms   rows 6829
+  q2       p50   1979  p95   2106  max   2434 ms   rows 37230
+== operator, family=purchase, poll (5 min)  30 ok, 0 errors; met (< 250 ms)
+  page     p50     34  p95     37  max     39 ms   response 30 KB JSON, 4 KB gzip
+  q4       p50     11  p95     14  max     15 ms   rows 100
+  q1       p50     11  p95     13  max     14 ms   rows 2
+  q2       p50     11  p95     13  max     14 ms   rows 37
+  q3       p50     13  p95     14  max     16 ms   rows 50
+  q5       p50     33  p95     36  max     38 ms   rows 23
+
+== operator, outcome=declined, first load (24 h)  30 ok, 0 errors; no target (known exception)
+  page     p50   1198  p95   1283  max   1284 ms   response 371 KB JSON, 52 KB gzip
+  q4       p50     26  p95     32  max     34 ms   rows 100
+  q1       p50    919  p95   1086  max   1094 ms   rows 1429
+  q3       p50    949  p95   1131  max   1163 ms   rows 1000
+  q5       p50    972  p95   1234  max   1239 ms   rows 1456
+  q2       p50   1132  p95   1192  max   1199 ms   rows 25858
+== operator, outcome=declined, poll (5 min)  30 ok, 0 errors; met (< 250 ms)
+  page     p50     33  p95     36  max     36 ms   response 2 KB JSON, 0 KB gzip
+  q4       p50    8.3  p95    9.1  max    9.5 ms   rows 0
+  q3       p50    8.2  p95    9.0  max    9.4 ms   rows 0
+  q1       p50    8.6  p95    9.4  max    9.7 ms   rows 0
+  q2       p50    8.9  p95    9.6  max    9.7 ms   rows 0
+  q5       p50     32  p95     35  max     36 ms   rows 23
+
+== operator, outcome=timeout, first load (24 h)  30 ok, 0 errors; no target (known exception)
+  page     p50   1237  p95   1314  max   1346 ms   response 177 KB JSON, 14 KB gzip
+  q3       p50    747  p95    897  max   1107 ms   rows 506
+  q1       p50    866  p95    937  max   1059 ms   rows 1211
+  q4       p50    871  p95    978  max   1066 ms   rows 100
+  q5       p50    972  p95   1305  max   1338 ms   rows 1456
+  q2       p50   1205  p95   1276  max   1281 ms   rows 1211
+== operator, outcome=timeout, poll (5 min)  30 ok, 0 errors; met (< 250 ms)
+  page     p50     32  p95     34  max     35 ms   response 2 KB JSON, 0 KB gzip
+  q4       p50    6.6  p95    7.8  max    9.0 ms   rows 0
+  q1       p50    6.6  p95    7.8  max    8.9 ms   rows 0
+  q3       p50    6.3  p95    7.8  max    9.0 ms   rows 0
+  q2       p50    6.6  p95    7.8  max    9.0 ms   rows 0
+  q5       p50     32  p95     34  max     34 ms   rows 23
+
+== busy tenant t01, outcome=declined, first load (24 h)  30 ok, 0 errors; no target (known exception)
+  page     p50    180  p95    201  max    203 ms   response 263 KB JSON, 29 KB gzip
+  q4       p50     13  p95     16  max     23 ms   rows 100
+  q3       p50     64  p95    152  max    154 ms   rows 20
+  q1       p50     85  p95    146  max    147 ms   rows 1427
+  q5       p50    146  p95    170  max    175 ms   rows 1440
+  q2       p50    151  p95    176  max    177 ms   rows 12152
+== busy tenant t01, outcome=declined, poll (5 min)  30 ok, 0 errors; met (< 250 ms)
+  page     p50     23  p95     26  max     26 ms   response 1 KB JSON, 0 KB gzip
+  q1       p50    5.9  p95    8.1  max    8.2 ms   rows 0
+  q3       p50    5.9  p95    8.1  max    8.4 ms   rows 0
+  q4       p50    5.9  p95    8.2  max    8.7 ms   rows 0
+  q2       p50    6.0  p95    8.2  max    8.7 ms   rows 0
+  q5       p50     23  p95     26  max     26 ms   rows 7
+

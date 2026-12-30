@@ -4,8 +4,17 @@
 \set ON_ERROR_STOP on
 \timing on
 SET search_path = ops_metrics, public;
-SELECT drop_hourly_partitions_before('txn_rollup_wide_1m', 'infinity');
-SELECT ensure_hourly_partitions('txn_rollup_wide_1m', (SELECT min(event_time) FROM txn_event), (SELECT max(event_time) FROM txn_event) + interval '6 hours');
+-- The upkeep functions accept only the tables of the adopted design, so this comparison table gets one partition
+-- covering all time, created directly by the administrator.
+DO $$
+DECLARE c record;
+BEGIN
+  FOR c IN SELECT ch.relname FROM pg_inherits i JOIN pg_class ch ON ch.oid = i.inhrelid
+            WHERE i.inhparent = 'ops_metrics.txn_rollup_wide_1m'::regclass LOOP
+    EXECUTE format('DROP TABLE ops_metrics.%I', c.relname);
+  END LOOP;
+END $$;
+CREATE TABLE ops_metrics.txn_rollup_wide_1m_all PARTITION OF ops_metrics.txn_rollup_wide_1m FOR VALUES FROM (MINVALUE) TO (MAXVALUE);
 
 SELECT format($q$
 INSERT INTO txn_rollup_wide_1m (minute, tenant_id, vendor_id, message_class, outcome_class, n, %s)

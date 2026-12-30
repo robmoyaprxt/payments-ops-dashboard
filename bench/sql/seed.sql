@@ -19,8 +19,16 @@ CREATE SCHEMA IF NOT EXISTS bench;
 CREATE TABLE IF NOT EXISTS bench.meta (k text PRIMARY KEY, v text NOT NULL);
 
 -- Reset
-SELECT drop_hourly_partitions_before('txn_event', 'infinity');
-SELECT drop_hourly_partitions_before('instance_health', 'infinity');
+-- Benchmark reset, as the administrator: drop every partition. The upkeep function refuses this on purpose (it never
+-- drops anything newer than 24 hours), so the reset does it directly.
+DO $$
+DECLARE c record;
+BEGIN
+  FOR c IN SELECT ch.relname FROM pg_inherits i JOIN pg_class ch ON ch.oid = i.inhrelid
+            WHERE i.inhparent IN ('ops_metrics.txn_event'::regclass, 'ops_metrics.instance_health'::regclass) LOOP
+    EXECUTE format('DROP TABLE ops_metrics.%I', c.relname);
+  END LOOP;
+END $$;
 TRUNCATE vendor_link, source_registry;
 DELETE FROM bench.meta;
 

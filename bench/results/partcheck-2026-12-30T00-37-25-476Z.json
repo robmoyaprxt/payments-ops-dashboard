@@ -1,0 +1,127 @@
+[
+ {
+  "check": "The five partitioned tables are owned by ops_owner, not by the ingest role",
+  "ok": true,
+  "detail": "instance_health: ops_owner, txn_event: ops_owner, txn_rollup_1m: ops_owner, txn_rollup_fam_1m: ops_owner, txn_rollup_lat_1m: ops_owner"
+ },
+ {
+  "check": "Ingest role creates and drops partitions: txn_event",
+  "ok": true,
+  "detail": "{\"made\":2,\"gone\":1,\"owner\":[\"ops_owner\"]}"
+ },
+ {
+  "check": "Ingest role creates and drops partitions: instance_health",
+  "ok": true,
+  "detail": "{\"made\":2,\"gone\":1,\"owner\":[\"ops_owner\"]}"
+ },
+ {
+  "check": "Ingest role creates and drops partitions: txn_rollup_1m",
+  "ok": true,
+  "detail": "{\"made\":2,\"gone\":0,\"owner\":[\"ops_owner\"]}"
+ },
+ {
+  "check": "Ingest role creates and drops partitions: txn_rollup_lat_1m",
+  "ok": true,
+  "detail": "{\"made\":2,\"gone\":0,\"owner\":[\"ops_owner\"]}"
+ },
+ {
+  "check": "Ingest role creates and drops partitions: txn_rollup_fam_1m",
+  "ok": true,
+  "detail": "{\"made\":2,\"gone\":0,\"owner\":[\"ops_owner\"]}"
+ },
+ {
+  "check": "The ingest role cannot drop a partition directly (it does not own it)",
+  "ok": true,
+  "detail": "must be owner of table txn_event_p2026122823"
+ },
+ {
+  "check": "Upkeep refuses a table outside the allowlist (vendor_link)",
+  "ok": true,
+  "detail": "partition upkeep is not allowed on vendor_link"
+ },
+ {
+  "check": "Upkeep refuses another partitioned table owned by ops_owner",
+  "ok": true,
+  "detail": "partition upkeep is not allowed on bench_scratch"
+ },
+ {
+  "check": "The API role cannot run upkeep",
+  "ok": true,
+  "detail": "permission denied for function drop_hourly_partitions_before"
+ },
+ {
+  "check": "Drop refuses a cutoff newer than 24 hours: now",
+  "ok": true,
+  "detail": "refusing to drop partitions newer than 24 hours (cutoff 2026-12-30 00:37:23.270996+00)"
+ },
+ {
+  "check": "Drop refuses a cutoff newer than 24 hours: 23 hours ago",
+  "ok": true,
+  "detail": "refusing to drop partitions newer than 24 hours (cutoff 2026-12-29 01:37:23.275876+00)"
+ },
+ {
+  "check": "Drop refuses a cutoff newer than 24 hours: 23 h 59 min ago",
+  "ok": true,
+  "detail": "refusing to drop partitions newer than 24 hours (cutoff 2026-12-29 00:38:23.278555+00)"
+ },
+ {
+  "check": "Drop accepts a cutoff of exactly 24 hours ago",
+  "ok": true,
+  "detail": "allowed"
+ },
+ {
+  "check": "Ensure refuses more than 48 partitions in one call",
+  "ok": true,
+  "detail": "refusing to create more than 48 hourly partitions in one call (2026-12-30 00:37:23.286731+00 to 2027-01-01 01:37:23.286731+00)"
+ },
+ {
+  "check": "Session time zone UTC: drop and create are correct",
+  "ok": true,
+  "detail": "should drop 2, kept by mistake 0, dropped inside the 24 h window 0; new partition FOR VALUES FROM ('2026-12-30 09:00:00+00') TO ('2026-12-30 10:00:00+00')"
+ },
+ {
+  "check": "First version, for comparison, in UTC (expected to be wrong outside UTC)",
+  "ok": true,
+  "detail": "correct: should drop 1, kept by mistake 0, dropped inside the 24 h window 0"
+ },
+ {
+  "check": "Session time zone America/Chicago: drop and create are correct",
+  "ok": true,
+  "detail": "should drop 2, kept by mistake 0, dropped inside the 24 h window 0; new partition FOR VALUES FROM ('2026-12-30 09:00:00+00') TO ('2026-12-30 10:00:00+00')"
+ },
+ {
+  "check": "First version, for comparison, in America/Chicago (expected to be wrong outside UTC)",
+  "ok": true,
+  "detail": "WRONG: should drop 1, kept by mistake 1, dropped inside the 24 h window 0"
+ },
+ {
+  "check": "Session time zone Asia/Kolkata: drop and create are correct",
+  "ok": true,
+  "detail": "should drop 2, kept by mistake 0, dropped inside the 24 h window 0; new partition FOR VALUES FROM ('2026-12-30 09:00:00+00') TO ('2026-12-30 10:00:00+00')"
+ },
+ {
+  "check": "First version, for comparison, in Asia/Kolkata (expected to be wrong outside UTC)",
+  "ok": true,
+  "detail": "WRONG: should drop 1, kept by mistake 0, dropped inside the 24 h window 11"
+ },
+ {
+  "check": "Lock timeout (create): upkeep gives up while a page query holds the table",
+  "ok": true,
+  "detail": "canceling statement due to lock timeout after 1006 ms"
+ },
+ {
+  "check": "Lock timeout (create): a query arriving meanwhile waits about 1 s at most",
+  "ok": true,
+  "detail": "815 ms"
+ },
+ {
+  "check": "Lock timeout (drop): upkeep gives up while a page query holds the table",
+  "ok": true,
+  "detail": "canceling statement due to lock timeout after 1004 ms"
+ },
+ {
+  "check": "Lock timeout (drop): a query arriving meanwhile waits about 1 s at most",
+  "ok": true,
+  "detail": "805 ms"
+ }
+]

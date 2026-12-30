@@ -12,7 +12,10 @@
     "serial": "node src/cli.ts serial",
     "rollupcheck": "node src/cli.ts rollupcheck --variant rollup2",
     "page:rollup": "node src/cli.ts page --variant rollup2",
-    "soak:rollup": "node src/cli.ts soak --variant rollup2 --views 10"
+    "soak:rollup": "node src/cli.ts soak --variant rollup2 --set mixed",
+    "soak:tenants": "node src/cli.ts soak --variant rollup2 --set tenants",
+    "deltacheck": "node src/cli.ts deltacheck",
+    "partcheck": "node src/cli.ts partcheck"
   },
   "dependencies": {
     "pg": "^8.13.0"
