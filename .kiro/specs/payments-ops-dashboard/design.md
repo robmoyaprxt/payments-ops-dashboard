@@ -1,6 +1,6 @@
 # Design: payments operations dashboard
 
-Status: draft 4, after two independent design reviews (the first is in `docs/design-review.md`). Decisions cite requirement IDs from `requirements.md`. Each decision states the
+Status: draft 5, after two independent design reviews (the first is in `docs/design-review.md`) and the phase 2 measurements (`docs/measurements.md`). Decisions cite requirement IDs from `requirements.md`. Each decision states the
 trigger that would make us revisit it.
 
 ## 1. How the pieces work together (happy path)
@@ -21,7 +21,7 @@ whether each minute is complete, partial or has no data, so a pipeline failure n
 
 When a user opens the console page, the browser requests a full page from the query API every 2 seconds, measured from
 the start of each request. The API takes the tenant from the user's session, rejects a request naming another tenant,
-applies the filters, and reads from the Aurora reader. Row-level security enforces the tenant scope a second time. A
+applies the filters, and reads from the Aurora reader. Wide views read per-minute rollups that ingest keeps up to date in the same transaction as each insert; views filtered on family, outcome code or latency, and drill-down, read the events (D-06). Row-level security enforces the tenant scope a second time. A
 tenant user sees its own traffic, its own vendor's status, the data age and the minute coverage. A platform
 operator also sees all vendors, a tenant ranking, unroutable traffic, drop counts and instance health. The page draws volume,
 approval rate, failures and p50/p95/p99 latency from authorization and financial requests, shows reversals and advices
@@ -77,8 +77,8 @@ own cost on the event loop is bounded and measured (D-05).
 design. This is the central decision; D-01 to D-05 refine it.
 
 **Decision.** Capture in the connector, send through a Kafka topic, and have an ingest consumer store every event as a
-row in hourly partitions in Aurora PostgreSQL. Aggregate at query time. Add 1-minute rollups only if the Q-02 rule
-triggers. Long-term trends go to OpenTelemetry and Grafana.
+row in hourly partitions in Aurora PostgreSQL. Aggregate at query time for filtered views and drill-down, and read
+1-minute rollups for wide views (D-06: the Q-02 rule triggered in phase 2). Long-term trends go to OpenTelemetry and Grafana.
 
 **Why Kafka.** Isolation, not throughput; 150 TPS does not need Kafka.
 - The authorization path never talks to the database, so a database problem cannot reach it (R-AUTH-02).
@@ -87,8 +87,8 @@ triggers. Long-term trends go to OpenTelemetry and Grafana.
 - It is already deployed (R-OPS-01).
 
 **Why individual events in PostgreSQL.**
-- 3 million small rows a day is modest: about 150 bytes a row, so under 1 GB for 24 hours including indexes. This is
-  an estimate, measured in phase 2.
+- 3 million small rows a day is modest. Measured in phase 2: 257 bytes a row, 773 MB for 24 hours including the three
+  indexes, 926 MB with the transaction-list index, plus about 100 MB of rollups. The first estimate of 150 bytes a row was low.
 - Any combination of filters and drill-down to a single transaction (R-VIEW-02, R-VIEW-03).
 - Exact percentiles, or mergeable histograms where exact ones are too slow (R-DATA-04).
 - Row-level security for tenant isolation in the database itself (R-SEC-02).
@@ -100,7 +100,7 @@ triggers. Long-term trends go to OpenTelemetry and Grafana.
 - At-least-once delivery, so duplicates arrive and must be ignored (R-DATA-03).
 - A consumer deployment to run and monitor (R-OPS-04).
 - It shares Aurora with the product, so the dashboard needs its own schema, pool, timeouts and reader (R-OPS-07).
-- Wide 24-hour queries may need rollups (Q-02).
+- Wide 24-hour queries need rollups (D-06) and the database CPU limits how many distinct views can be served (section 7).
 - Not the right store at roughly 10x the volume or for long retention (section 4).
 
 **Alternatives.** Section 3: Redis/Valkey time buckets, direct writes from the connector, OpenTelemetry and Grafana
@@ -152,13 +152,13 @@ change the decision, because no transaction data is sent there.
 - The key does not give strict per-tenant order. One tenant's events come from several connector instances, and Kafka
   orders messages only per producer within a partition.
 - What the key does give is locality: all of a tenant's events go to one partition, so one consumer replica handles
-  them. If rollups are added (Q-02), each rollup row then has a single writer, which avoids row-lock contention between
+  them. For the rollups (D-06), each rollup row then has a single writer, which avoids row-lock contention between
   replicas. A future per-tenant consumer, such as alerting (R-ARCH-02), also benefits.
 
 | Option | Balance | Locality | Verdict |
 |---|---|---|---|
 | Tenant id | Uneven but mild. 4 tenants at 15 TPS carry about 40% of traffic, and two of them can hash to the same partition, giving that partition 30 TPS or more against about 25 on average. Trivial for Kafka either way | One partition per tenant | **Chosen** |
-| No key (producer spreads events) | Even, and the best batching | None | Fallback if skew appears, or if rollups are not used |
+| No key (producer spreads events) | Even, and the best batching | None | Fallback if skew appears, or if the rollups' single-writer benefit is not needed |
 | Event id | Even | None | No advantage over no key |
 | Tenant + vendor | Same as tenant while there is one vendor per tenant | Per pair | Equal today. Not needed until R-DATA-09 is used |
 
@@ -197,8 +197,8 @@ This is a judgment, and 3 would also work. The real count depends on the cluster
 
 **Check in the prototype.** Run 4 tenants at 15 TPS and 46 at 2 TPS (R-LOAD-01) and report lag per partition.
 
-**Revisit when.** One partition's consumer lags while others are idle, or the phase 2 measurement shows rollups are
-not needed. Then switch to no key, which gives up locality.
+**Revisit when.** One partition's consumer lags while others are idle, or rollup row contention between replicas is
+not a problem. Then switch to no key, which gives up locality.
 
 ### D-03 The console polls every 2 seconds. No push channel (closes Q-01)
 
@@ -258,6 +258,12 @@ when polling. It cuts wasted polls but keeps every streaming cost. Worth it only
 - Each API instance keeps a 1 s cache (R-LOAD-03). The key is the tenant scope, the filters and the relative time
   range, such as "last 24 h", never the computed timestamps, which differ on every request. The timestamps are
   computed once when the cache entry is filled, with bucket edges aligned to the minute so charts do not shift.
+
+**Measured in phase 2 (rollups, 4 CPUs, 10 views).** A 1 s per-process cache answers a request from a page that finished less than 1 s
+ago, or shares a page still running. With 30 viewers on 10 views it served 74% of requests from the cache, and the page time
+went from p50 5.5 s to 0.4 s with the same database load (about 3.3 pages a second). With one viewer per view it served 28%, only
+because pages took over 1 s, and it removed little load. It helps when viewers share a view and does not when every viewer
+has a distinct one; capacity then comes from cheaper pages or more CPU (section 7).
 
 **Revisit when.** The delay target drops below about 2 s, or polling load on the database exceeds what the cache can
 absorb (see section 4). The change would be local to the console and the API (R-ARCH-01), because capture and ingest
@@ -337,6 +343,59 @@ completely, at the cost of copying every record across threads and more code. No
 **Revisit when.** Event-loop delay or p99 authorization latency with capture on misses the R-AUTH-01 criterion. Then
 move the producer to a worker thread.
 
+### D-06 Wide views read two narrow minute rollups; filtered views and drill-down read the events (closes Q-02)
+
+**Question.** Q-02 fixed a rule before measuring: if the full page misses 1 s p95 for one viewer or for about 10 distinct
+views (R-VIEW-07, A-07), wide views use 1-minute rollups.
+
+**Measured (4 CPUs, 3.0 M events, `docs/measurements.md`).** On events only the unfiltered operator page took p95 3.7 s
+(exact percentiles) or 3.1 s (histogram), and 10 views at once took p95 7.2 s. The rule triggered.
+
+**Decision.** Ingest updates two narrow tables in the same statement and transaction as each insert, counting only the rows
+actually inserted (R-DATA-11):
+- `txn_rollup_1m`: counts per minute, tenant, vendor, message class and outcome class.
+- `txn_rollup_lat_1m`: a 62-counter latency histogram per minute, tenant, vendor and message class, for authorization and
+  financial requests only, without the outcome-class dimension.
+
+A view reads the rollups when its filters are only tenant and vendor. A view filtered on family, outcome code or minimum
+latency, and every drill-down, reads `txn_event`. Both tables carry row-level security like `txn_event`; events with no
+tenant are stored with the reserved tenant `~none` (`db/schema/004_rollup.sql`).
+
+**Why two tables.** The first design was one wide table (count and histogram in every row, with outcome class). Same data,
+same index, 4 CPUs, 30 runs:
+
+| | One wide table | Two narrow tables |
+|---|---|---|
+| Rows, size | 367 k, 137 MB | 367 k and 146 k, 104 MB |
+| Operator page, p95 | 0.56 s | **0.37 s** |
+| Busy and small tenant page, p95 | 0.19 s and 0.16 s | **0.13 s and 0.11 s** |
+| 10 views at once, all pages p95 | 4.9 s | **3.5 s** |
+| 10 views at once, pages completed in 60 s | 189 | **232** |
+
+The wide table made the latency query the slowest part of the page, because it summed 62 columns over every outcome class.
+
+**Consequences.**
+- Percentiles from the histogram are within about 8% for whole-window figures (accuracy tables in `docs/measurements.md`). Per-minute p99 of a tenant with about 30 to 200 events a minute is not reliable, with either method.
+- The operator view filtered on family or minimum latency reads events and misses 1 s on 4 CPUs (1.05 to 1.25 s p95). Accepted by Roberto (R-VIEW-07).
+- Writing the rollups raises the ingest batch time from about 90 ms to about 140 ms (p50, 150 rows, one transaction), well inside the 1 s consumer batch.
+- A rollup keeping every design dimension has 367 k rows against 3.0 M events, so it compresses only about 8 times.
+- Verification: `npm run rollupcheck` compares every group, count and histogram bucket with the events (16 checks).
+
+**Revisit when.** A wide view misses 1 s again with the rollups. The next steps, in order, are more CPU on the reader
+(section 4), then a precomputed snapshot of the unfiltered operator page refreshed once a second and shared by every operator.
+Not measured.
+
+### D-07 Query shapes and settings the measurements require
+
+Each of these came from a measurement or a failed check in phase 2.
+- **Breakdowns (Q3)** are one grouped scan over vendor, family, message class, outcome class (and tenant for operators), rolled up into the five breakdowns in the API. `GROUPING SETS` cannot aggregate in parallel and took 3.8 s for the operator view; the grouped scan takes 0.56 s.
+- **Role settings** for the query API: `work_mem` 64 MB (the 4 MB default sorted exact percentiles and per-minute counts on disk), `statement_timeout` 5 s, read only (R-OPS-07). Under 10-view load on events only, pages took 7 to 22 s with the timeout lifted, so with the 5 s timeout some queries would be cancelled. A cancelled query must not blank the page: the console should keep the last result and show its age (R-VIEW-06). To confirm in phase 3.
+- **Transaction list.** An index on `(event_time DESC, event_id DESC)`. Without it the operator list scanned all 25 partitions (0.8 s); with it the newest partition is read in order (10 ms). Costs about 150 MB.
+- **Percentiles from events** (filtered views) use exact `percentile_cont`. The on-the-fly histogram gave no gain (p95 1.08 s against 1.06 s).
+- **Row-level security** policies use `(SELECT nullif(current_setting('app.tenant_id', true), ''))`: an InitPlan, evaluated once, and an empty setting counts as not set. After a connection has held a scope, the setting reads `''`, not NULL; a rollup row with tenant `''` matched it in phase 2. Queries still carry an explicit tenant predicate so the planner can use the tenant index.
+- **Coverage view** (`v_minute_coverage`): an instance is expected in every minute between its first and last health event, so a silent instance counts as 0 and cannot make a minute look complete. It aggregates by minute before the window function (0.2 s; a first version took 2.3 s).
+- **Partition pruning** works, but a 24-hour window always spans 25 hourly partitions, so it does not shorten the scan. JIT never triggered. Parallel workers: 2 of 2 for operator and busy-tenant queries.
+
 ## 2a. Data model
 
 All tables live in a separate schema, `ops_metrics`, with their own roles and connection pools (R-OPS-07).
@@ -361,9 +420,8 @@ hours (D-04).
 | `latency_ms` | integer, nullable | End-to-end processing time. For a timeout, the time until the timeout fired |
 | `ingested_at` | timestamptz | Set by ingest. Used to measure event-to-screen delay |
 
-Primary key `(event_id, event_time)` (R-DATA-03). Indexes on `(tenant_id, event_time)` and `(vendor_id, event_time)`;
-any others are added only if the phase 2 measurement shows a need, since an hourly partition holds only about 125,000
-rows. Row-level security: a tenant policy matching `tenant_id` to the transaction-scoped setting, an explicit platform
+Primary key `(event_id, event_time)` (R-DATA-03). Indexes on `(tenant_id, event_time)`, `(vendor_id, event_time)` and
+`(event_time DESC, event_id DESC)` for the transaction list (D-07). Others only if a measurement shows a need. Row-level security: a tenant policy matching `tenant_id` to the transaction-scoped setting, an explicit platform
 policy, and `FORCE ROW LEVEL SECURITY` (R-SEC-02).
 
 **`instance_health`**: one row per health event: `instance_id`, `started_at`, `sent_at`, `kafka_partition`,
@@ -400,10 +458,11 @@ Access: a tenant user sees only its own rows; platform operators see all.
 **`drilldown_audit`** (design only): user, scope, filters and time, written through the writer once per drill-down
 opened (R-SEC-04).
 
-**`txn_rollup_1m`** (only if the Q-02 rule triggers): per minute, tenant, vendor, message class and outcome class, a
-count and a latency histogram. Family, outcome code and minimum latency are not rollup dimensions; filters on them,
-and drill-down, read `txn_event`. If rollups are needed, phase 2 measures them too. Updated in the same transaction as the inserts, from the rows actually
-inserted (`INSERT ... ON CONFLICT DO NOTHING RETURNING`), so replays never double count.
+**`txn_rollup_1m`** and **`txn_rollup_lat_1m`** (D-06): counts per minute, tenant, vendor, message class and outcome class;
+and a latency histogram per minute, tenant, vendor and message class (authorization and financial only). Family, outcome
+code and minimum latency are not rollup dimensions; filters on them, and drill-down, read `txn_event`. Both are updated in
+the same transaction as the inserts, from the rows actually inserted (`INSERT ... ON CONFLICT DO NOTHING RETURNING`), so
+replays never double count. Events with no tenant use the reserved tenant `~none`.
 
 **Outcome mapping.** Each vendor's response codes map to an outcome class through a configuration file in the
 contract package (R-DATA-08). An unknown code maps to `unmapped`, which platform operators see, so a new vendor code
@@ -422,18 +481,18 @@ The two rates use different denominators, so they do not add up to 100%. The pag
 the figures.
 
 **Page queries.** One page refresh runs about 5 queries, all scoped by row-level security:
-1. Counts per minute by outcome class, for the selected filters.
-2. Latency p50, p95 and p99. Two ways are measured in phase 2: exact `percentile_cont`, which PostgreSQL cannot run in
-   parallel, and a histogram computed on the fly with `width_bucket` and `GROUP BY`, which it can.
-3. Breakdowns by vendor, outcome class and family, and by tenant for platform operators.
+1. Counts per minute by outcome class, for the selected filters (rollup, or events for filtered views).
+2. Latency p50, p95 and p99 per minute and for the window: merged histograms from `txn_rollup_lat_1m` (the API adds the
+   counters and reads the percentiles), or exact `percentile_cont` over events for filtered views.
+3. Breakdowns by vendor, outcome class and family, and by tenant for platform operators (D-07).
 4. The transaction list for drill-down: 100 rows at a time, paged by `(event_time, event_id)`.
 5. Status: data age, minute coverage and vendor status, plus drop counts and instance health for platform
    operators.
 
 ## 3. Alternatives considered (whole approach)
 
-The chosen approach: events go through Kafka into hourly partitions in Aurora PostgreSQL, a small rollup table may be
-added if needed (Q-02), and the console queries through a tenant-scoped API.
+The chosen approach: events go through Kafka into hourly partitions in Aurora PostgreSQL, two narrow minute rollups serve
+wide views (D-06), and the console queries through a tenant-scoped API.
 
 | Alternative | How it would work | Why it is not the first choice | When it would win |
 |---|---|---|---|
@@ -453,9 +512,9 @@ Each step is taken only when its signal appears. Thresholds are starting points.
 | Consumer lag grows | Over 10 s sustained for 5 minutes | Add consumer replicas, up to the 6 partitions (D-02) | Capture, store, UI |
 | Lag persists with 6 replicas | Every replica busy | Add partitions. This moves tenants to other partitions, so do it at a quiet hour | Capture code, store, UI |
 | One partition lags while others are idle | Hot tenant (A-10) | Stop keying by tenant and let the producer spread events (D-02) | Everything except the producer key |
-| Wide 24-hour platform queries are slow | p95 over 1 s (A-07) | Add the rollup table for wide views. Drill-down still reads events (Q-02) | Capture, contract, UI |
+| Wide 24-hour platform views are slow even with the rollups | p95 over 1 s for one viewer (R-VIEW-07), or the database completes fewer pages a second than viewers request (section 7) | Give the dashboard its own Aurora reader with more CPU (about 1 page a second per CPU was measured); then a precomputed snapshot of the unfiltered operator page, refreshed once a second and shared (D-06) | Capture, contract, UI |
 | Dashboard reads affect the product | Product query latency or reader CPU rises when the dashboard is in use | Give the dashboard its own Aurora reader through a custom endpoint | Everything except the API connection string |
-| Viewers multiply queries | Dashboard queries above about 100 a second (A-08) | Move the cache from each API instance to the existing Redis/Valkey, so all instances share it. Do not lengthen the window, which would break the delay budget (A-06) | Store, ingest |
+| Viewers multiply queries | Dashboard queries above about 100 a second (A-08), or several API instances repeating the same view | Move the cache from each API instance to the existing Redis/Valkey, so all instances share it. Do not lengthen the window, which would break the delay budget (A-06). It helps only for shared views (D-03) | Store, ingest |
 | Capture drops in normal operation | Dropped count above zero without a Kafka outage | Tune producer batching, then the buffer size (R-AUTH-03) | Everything downstream |
 | Volume or retention outgrows PostgreSQL | Roughly 10x the volume (about 1,500 TPS, 25-30 million rows a day) or retention beyond about 7 days | Replace the store behind ingest and the query API with a column store | Contract, capture, Kafka topic, UI (R-ARCH-01) |
 
@@ -463,7 +522,7 @@ Each step is taken only when its signal appears. Thresholds are starting points.
 
 | ID | Question | Depends on |
 |---|---|---|
-| Q-02 | Whether rollups are needed. Rule fixed: if the full page misses 1 s p95 alone or with about 10 distinct views (R-VIEW-07), wide views use 1-minute rollups by minute, tenant, vendor, message class and outcome class, with latency histograms. Family, outcome code and minimum latency filters, and drill-down, read events. Measure exact percentiles and on-the-fly histograms first, and the rollup too if it is needed | Phase 2 measurement, A-07 |
+| - | Event-to-screen delay at p95 (A-06) and the full pipeline under 750 TPS. Not measured in phase 2: there was no pipeline | Phase 5 |
 | - | Kafka client library for Node.js: confirm Confluent's JavaScript client (D-05) and the state of KafkaJS | Phase 3 |
 | - | Confirm that TimescaleDB is not offered on Aurora before the summary repeats the claim in section 3 | Before the summary |
 
@@ -471,24 +530,48 @@ Each step is taken only when its signal appears. Thresholds are starting points.
 
 Approved by Roberto after the design review. The slice follows one event from a simulated authorization to the
 screen, then breaks things on purpose: simulator, capture, Kafka, ingest, PostgreSQL, query API and one page, with a
-tenant / operator switch. Each requirement's mark is in the Slice column of `requirements.md`: 32 prototype, 5 part,
-11 design only.
+tenant / operator switch. Each requirement's mark is in the Slice column of `requirements.md`: 35 prototype, 5 part,
+10 design only.
 
 Notes:
 - One simulated connector instance. Minute coverage (complete, partial, no data) is judged on all of its health events;
   per-partition health events are design only (R-VIEW-09, R-OPS-11).
-- The 1 s cache (R-LOAD-03) is built only if the phase 2 test with about 10 views misses R-VIEW-07.
-- Rollups are built only if the Q-02 rule triggers.
+- The 1 s cache (R-LOAD-03) is built: the phase 2 test with 10 views missed, so the slice rule moves it in. It helps shared views only (D-03).
+- The two rollups (D-06) and the transaction-list index (D-07) are built: the Q-02 rule triggered. The schema is in `db/schema`.
 - Incident buttons: vendor slowdown and vendor silent. The system-error spike is left out.
-- The quiet-flag baseline, the audit entry and the cache key need design only, no code, unless the cache is built.
+- The quiet-flag baseline and the audit entry are design only, no code. The cache key is built with the cache.
 
 Tests that must run, with results in the README:
 1. Kafka stopped: authorizations unaffected, drops counted, the outage shows "no data", minutes whose buffered events
    arrived later show "partial", never zero, and vendors show unknown rather than disconnected.
 2. Tenant A cannot read tenant B: 403 through the API, zero rows in a query without scope.
 3. Replayed events change no count.
-4. Full-page query time at 3 M rows, alone and with about 10 views, and event-to-screen delay.
+4. Full-page query time at 3 M rows for one viewer (R-VIEW-07), the capacity figure with 10 views (R-LOAD-04), and event-to-screen delay. The phase 2 harness in `bench/` produces the first two.
 5. An event with a card number is rejected or stripped.
 6. 750 TPS burst: authorization latency and event-loop delay unaffected, recovery without manual action.
 
 If time runs out, cut in this order: extra charts, then incident buttons. The tests are never cut.
+
+## 7. Measured in phase 2, and what it means for capacity
+
+Method and all numbers: `docs/measurements.md`. 3.0 M events, rollups, transaction-list index, one container with 4 CPUs
+(a laptop; the Aurora instance class is unknown), API role with row-level security.
+
+| Full page, one viewer, p95 | Events only | Two rollups + index |
+|---|---|---|
+| Operator, no filter | 3.7 s | **0.37 s** |
+| Busy tenant | 0.40 s | **0.13 s** |
+| Small tenant | 0.09 s | **0.11 s** |
+| Operator, family and latency filter | 1.06 s | 1.05 s (reads events; accepted miss) |
+
+**Capacity (R-LOAD-04).** Ten different views polling every 2 s ask for 5 pages a second. With the two rollups, 150 inserts a
+second and 4 CPUs, the database completed about 3.9 pages a second, about 1 a second per CPU, and the pages took p50 1.5 s,
+p95 3.5 s. A pool of 60 connections instead of 20 changed nothing, so the limit is CPU. With 8 CPUs and the first (wide)
+rollup, 4.6 pages a second were completed and p95 was 2.3 s. This design therefore does not hold 1 s p95 for 10 distinct
+concurrent views on 4 or 8 CPUs. R-VIEW-07 is a single-viewer target and R-LOAD-04 states the capacity. Viewers who share a view
+cost one page between them (the cache, D-03), and a tenant page takes about 0.1 s.
+
+**Limits of the test.** The Aurora instance class, storage and reader lag are not tested; the data fits in memory; one
+Node process stands in for the browsers; there is no pipeline, so event-to-screen delay is not measured; the data is
+synthetic; runs are 30 pages and 60 s.
+

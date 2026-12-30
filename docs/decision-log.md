@@ -14,6 +14,7 @@ Design decisions are in `.kiro/specs/payments-ops-dashboard/design.md` (D-xx). T
 | 2026-12-29 16:04 | 1 Design | Kiro CLI | Claude Opus 5.5 | Applied the accepted review findings to requirements draft 4 and design draft 3, and marked each requirement for the slice |
 | 2026-12-29 ~16:25 | 1 Design (second independent review) | Claude Code | Claude Opus 5.6 | Second review of requirements draft 4 and design draft 3 at commit 0d47559. Six points, given to Kiro by Roberto |
 | 2026-12-29 16:25 | 1 Design | Kiro CLI | Claude Opus 5.5 | Applied the second review: requirements draft 5, design draft 4 |
+| 2026-12-29 16:27 | 2 Measurement | Kiro CLI | Claude Sonnet 5.5 | Phase 2 started: test whether PostgreSQL serves the full page within 1 s p95 (R-VIEW-07, A-07, Q-02). Mid-cost model, as the model rules say for work checked by running it |
 
 ## How models are chosen
 
@@ -50,6 +51,7 @@ Times are approximate where the exact minute was not recorded. "Proposed by" is 
 | ~15:30 | review | Independent design review in Claude Code (Claude Opus 5.6), 15 findings; all accepted, see the review section below | Roberto | Roberto | Claude Opus 5.6 |
 | 16:04 | slice | Thin slice approved: 33 requirements prototype, 4 part, 11 design only; tests 1 to 6 in design.md section 6 | Claude Code (review) | Roberto | Claude Opus 5.5 |
 | 16:25 | review 2 | Second Claude Code review (Claude Opus 5.6), six points, all accepted; see the second review section below. Slice count now 32 prototype, 5 part, 11 design only, because per-partition health events (R-OPS-11) are design only | Roberto | Roberto | Claude Opus 5.6 |
+| 16:27 | - | Phase 2 started. Scope: measure only; no simulator, Kafka, API or UI. No design change, commit or phase 3 until Roberto approves the results | Roberto | Roberto | Claude Sonnet 5.5 |
 
 ## Independent design review (Claude Code, Claude Opus 5.6)
 
@@ -87,4 +89,36 @@ raised one gap in point 4, which Roberto decided. All six were accepted.
 | 4 | A minute is covered only with at least 10 of 12 health events; health events to every partition; drops mark a minute partial | Accepted with three states, decided by Roberto | R-VIEW-09: complete, partial, no data; per instance and partition in the design; R-OPS-11 sends to every partition (design only) | Rejected: the two-state rule as written, because buffered events delivered after an outage would sit in minutes marked "no data". Rejected: buffering health events with normal events, because they would compete for buffer space during an outage |
 | 5 | Define approval and failure rates; show unmapped separately | Accepted | R-VIEW-04 and the data model: approval = approved / (approved + declined); failure = (system error + format error + timeout) / all authorization and financial requests | Refinement: both definitions shown on the page, since the denominators differ |
 | 6 | PLAN.md: spec overrides it; fix polling interval and incident buttons; do not commit it | Accepted | PLAN.md updated locally (2 s poll, two incident buttons, precedence note). Not committed | - |
+
+## Phase 2: measurements (Kiro CLI, Claude Sonnet 5.5, 16:27 to 17:43)
+
+Results and method: `docs/measurements.md`. Scripts: `bench/`. Schema: `db/schema/`. Nothing was applied to the spec or committed.
+Decisions in the right-hand column are Kiro's own, taken inside the phase 2 scope. Recommendations wait for Roberto.
+
+| Time | Item | What happened | Taken by |
+|---|---|---|---|
+| 16:27 | Setup | PostgreSQL 17.12 (stock image, 4 CPUs, 6 GB), schema from design 2a with hourly partitions, RLS and the listed indexes, 3 M synthetic rows | Kiro |
+| ~16:50 | First run | Unfiltered operator page hit the 5 s statement timeout in every run; two of my bugs found | Kiro |
+| ~17:00 | Tuning | `GROUPING SETS` replaced by one grouped scan (3.8 s to 0.56 s); `work_mem` 64 MB for the API role; coverage view rewritten twice (wrong result found, then 2.3 s, then 0.2 s). Target and data unchanged | Kiro, within scope |
+| ~17:10 | Q-02 rule | Full page missed 1 s p95 (operator 3.7 s, 10 views 7.2 s). Rule applied as written: `txn_rollup_1m` built as designed (`db/schema/004_rollup.sql`), totals and histograms verified equal to the events | Kiro, by the rule |
+| ~17:15 | Security bug | The rollup's no-tenant rows (`''`) matched an empty `app.tenant_id` setting: a request with no scope read 10,373 rows. Fixed with `nullif` in all policies and the reserved tenant value `~none`; checks extended to every table on a reused connection | Kiro |
+| ~17:20 | Harness fix | 10-view loop timer corrected to D-03 (interval from request start, skip a tick while busy); first result archived | Kiro |
+| ~17:25 | Experiments | `event_time` index for the transaction list; 8 CPUs instead of 4; pool of 60; 1 s cache with 10 and 30 viewers. Run as experiments, not applied to the schema | Kiro |
+| 17:43 | End | Results written. Stopped for Roberto's decision | - |
+| ~17:45 | Roberto's decisions | All four approved: R-VIEW-07 for one viewer with capacity reported separately (R-LOAD-04); `event_time` index; run the narrower histogram experiment; accept the filtered operator view as a known miss. Roberto will validate the result in another AI prompt before phase 3 | Roberto |
+| ~18:10 | Experiment | Split rollup (counts, and a histogram without outcome class) against the wide one, same seed: operator page p95 0.56 s to 0.37 s, 10 views p95 4.9 s to 3.5 s, 137 MB to 104 MB. Adopted as D-06 | Kiro, on the approved experiment |
+
+Corrections to earlier numbers: the events table is 257 bytes a row (773 MB), not 150 (D-00); a 24 h window scans 25 hourly partitions.
+
+### Spec changes after phase 2 (Kiro CLI, Claude Sonnet 5.5)
+
+Applied from Roberto's four decisions. Requirements draft 6, design draft 5, `db/schema` updated. These edits are specification work
+done on the phase 2 model, not on the stronger model the rules ask for; Roberto's independent validation covers that.
+
+| Change | Where |
+|---|---|
+| R-VIEW-07 for one viewer, with the accepted filtered-view exception; new R-LOAD-04 (capacity); new R-DATA-11 (rollup upkeep); R-LOAD-03 moved to the prototype by the slice rule. 50 requirements: 35 prototype, 5 part, 10 design only | requirements.md |
+| D-06 rollups (closes Q-02), D-07 query shapes and settings, D-00 sizes corrected (257 bytes a row), D-03 cache findings, section 7 capacity and results | design.md |
+| Transaction-list index in 001; row-level security `nullif` in 002; split rollups in 004 | db/schema |
+| Known limits: the filtered operator view misses on 4 CPUs; 10 distinct views do not hold 1 s on 4 or 8 CPUs; event-to-screen delay not yet measured | requirements.md 4a, design.md section 7 |
 
