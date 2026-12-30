@@ -95,6 +95,8 @@ npm run app:checks            # isolation and correctness checks against the dat
 npm run app:rollupcheck       # rollups against the events
 ```
 
+`npm install` may warn that an install script of the Kafka client was not run. The tests and checks do not need it.
+
 The write test needs a scratch database ([how to create it](bench/README.md)), then `SCRATCH_DB=ops_scratch npm test`.
 
 ## Documents
