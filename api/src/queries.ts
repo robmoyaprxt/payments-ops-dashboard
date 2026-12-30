@@ -1,6 +1,7 @@
 import type pg from 'pg';
 import { gzipSync } from 'node:zlib';
 import { scoped, type View } from './scope.ts';
+import { createShare } from './share.ts';
 import { BUCKETS, MAX_MS, percentileFromHistogram } from '../../contract/src/histogram.ts';
 import type { Breakdowns, MinuteData, Mode, OutcomeCounts, PageResponse, Window } from '../../contract/src/page.ts';
 import { deriveStatus, type StatusRows } from './status.ts';
@@ -54,7 +55,7 @@ export function rollupEligible(view: View): boolean {
   );
 }
 
-export type QName = 'q1' | 'q2' | 'q3' | 'q3f' | 'q3l' | 'q4' | 'q5';
+export type QName = 'q1' | 'q2' | 'q3' | 'q3f' | 'q3l' | 'q4' | 'q5' | 'q5c';
 // fromEvents: read the events even when a rollup could serve the view. The checks use it to compare the two (rollupcheck).
 // poll: also return the latency histograms per vendor and per tenant of the window (the "last 5 min" p95 of the breakdowns).
 export function statements(
@@ -153,17 +154,12 @@ export function statements(
     values: base,
   };
 
-  // Q5: status: vendor links, data age, minute coverage, and for operators the newest health event per instance. Tenants
+  // Q5: status: vendor links, data age, and for operators the newest health event per instance. Tenants
   // never read instance_health directly: only the data-age view and the coverage function (R-VIEW-10). The prototype has one
   // connector instance and judges coverage and data age on all of its health events, for tenants as well (R-VIEW-09, design 2a).
   const q5: Stmt[] = [
     { text: `SELECT vendor_id, last_heartbeat_at, heartbeat_interval_s FROM vendor_link`, values: [] },
     { text: `SELECT max(newest_health_event) AS newest, now() AS server_now FROM v_data_age`, values: [] },
-    {
-      text: `SELECT minute, min(health_events) AS health_events, bool_or(had_drops) AS had_drops FROM minute_coverage($1, $2)
-              GROUP BY minute ORDER BY minute`,
-      values: win,
-    },
   ];
   if (view.scope === 'platform') {
     q5.push({
@@ -173,7 +169,22 @@ export function statements(
       values: [],
     });
   }
-  return { q1: [q1], q2: [q2], q3: [q3], ...(q3f ? { q3f: [q3f] } : {}), ...(q3l ? { q3l: [q3l] } : {}), q4: [q4], q5 };
+  // Q5c: minute coverage. It holds no tenant data and is the same for every viewer, so runPage shares it.
+  const q5c: Stmt = {
+    text: `SELECT minute, min(health_events) AS health_events, bool_or(had_drops) AS had_drops FROM minute_coverage($1, $2)
+            GROUP BY minute ORDER BY minute`,
+    values: win,
+  };
+  return {
+    q1: [q1],
+    q2: [q2],
+    q3: [q3],
+    ...(q3f ? { q3f: [q3f] } : {}),
+    ...(q3l ? { q3l: [q3l] } : {}),
+    q4: [q4],
+    q5,
+    q5c: [q5c],
+  };
 }
 
 // Merges the rollup's histograms (they add up, percentiles do not) and reads p50, p95 and p99 with the shared function.
@@ -293,9 +304,9 @@ function buildResponse(
     minutes: [...minutes.values()].sort((a, b) => (a.m < b.m ? -1 : 1)),
     breakdowns: buildBreakdowns(view, useRollup, res.q3?.[0] ?? [], res.q3f?.[0], res.q3l?.[0]),
     list: res.q4?.[0] ?? [],
-    coverage: (q5[2] ?? []).map((r) => ({ m: iso(r.minute), he: Number(r.health_events), d: !!r.had_drops })),
+    coverage: (res.q5c?.[0] ?? []).map((r) => ({ m: iso(r.minute), he: Number(r.health_events), d: !!r.had_drops })),
     status: deriveStatus(
-      { vendors: q5[0] ?? [], dataAge: q5[1]?.[0], instances: q5[3] } as StatusRows,
+      { vendors: q5[0] ?? [], dataAge: q5[1]?.[0], instances: q5[2] } as StatusRows,
       view.scope === 'platform',
     ),
   };
@@ -307,6 +318,17 @@ export interface RunOptions {
   hours?: number; // the time range of a full load: 1, 6 or 24 (default)
   sizes?: boolean; // measure the JSON and gzip size of the response (the benchmark does; the API does not, it costs CPU on every request)
   fromEvents?: boolean; // see statements()
+  shareCoverage?: boolean; // default true, as the API runs; the single-viewer page timing turns it off
+}
+
+// Minute coverage is the only query shared between requests: one run per window, kept for 2 s after it finishes. It is the
+// function of db/schema/002, which returns the same rows whatever the scope, so it runs without one.
+const COVERAGE_KEPT_MS = 2000;
+const coverageShares = new WeakMap<pg.Pool, ReturnType<typeof createShare<Row[][]>>>();
+function sharedCoverage(pool: pg.Pool, s: Stmt): Promise<Row[][]> {
+  let share = coverageShares.get(pool);
+  if (!share) coverageShares.set(pool, (share = createShare<Row[][]>(COVERAGE_KEPT_MS)));
+  return share(s.values.join('|'), () => scoped(pool, null, async (c) => [(await c.query(s.text, s.values)).rows]));
 }
 
 // The queries run in parallel, each on its own connection, as the API runs them; then the response is built.
@@ -321,11 +343,15 @@ export async function runPage(pool: pg.Pool, view: View, o: RunOptions = {}): Pr
     (Object.keys(st) as QName[]).map(async (name) => {
       const t = performance.now();
       try {
-        res[name] = await scoped(pool, view, async (c) => {
-          const rs: Row[][] = [];
-          for (const s of st[name]!) rs.push((await c.query(s.text, s.values)).rows);
-          return rs;
-        });
+        // The shared query is waited for outside any transaction, so a waiting request holds no connection.
+        res[name] =
+          name === 'q5c' && o.shareCoverage !== false
+            ? await sharedCoverage(pool, st[name]![0])
+            : await scoped(pool, view, async (c) => {
+                const rs: Row[][] = [];
+                for (const s of st[name]!) rs.push((await c.query(s.text, s.values)).rows);
+                return rs;
+              });
         out.rows[name] = res[name]!.reduce((a, r) => a + r.length, 0);
       } catch (e) {
         out.error = `${name}: ${(e as Error).message}`;

@@ -140,9 +140,9 @@ async function page() {
   for (const view of views) {
     const res: Record<string, unknown> = { view, rollup: rollupEligible(view) };
     for (const mode of ['full', 'poll'] as Mode[]) {
-      for (let i = 0; i < warm; i++) await runPage(api, view, { mode, sizes: true });
+      for (let i = 0; i < warm; i++) await runPage(api, view, { mode, sizes: true, shareCoverage: false });
       const pages: PageTiming[] = [];
-      for (let i = 0; i < runs; i++) pages.push(await runPage(api, view, { mode, sizes: true }));
+      for (let i = 0; i < runs; i++) pages.push(await runPage(api, view, { mode, sizes: true, shareCoverage: false })); // one viewer: nothing shared
       const ok = pages.filter((p) => !p.error), errs = pages.filter((p) => p.error);
       const names = Object.keys(ok[0]?.parts ?? {});
       const target = mode === 'poll' ? 250 : rollupEligible(view) ? 1000 : undefined;
