@@ -25,6 +25,12 @@ for f in 001_tables 002_rls_and_views 003_partitions 004_rollup; do psqlc < db/s
 # after it, so the live rollup updates never mix with the backfill.
 age=$(psqlc -At -c "SELECT coalesce(extract(epoch FROM now() - (v)::timestamptz)::int, 999999) FROM bench.meta WHERE k = 'anchor'" 2>/dev/null || echo 999999)
 if [ "$RESEED" = 1 ] || [ -z "$age" ] || [ "$age" -gt 3600 ]; then
+  # Nothing may write while the tables are rebuilt: the simulator first, then ingest once it has drained what is on the topic. Without
+  # this a running ingest would add live events to tables that are being emptied, and events from before the reseed could land in the
+  # new history.
+  docker compose stop simulator >/dev/null 2>&1 || true
+  sleep 5
+  docker compose stop ingest >/dev/null 2>&1 || true
   echo "Loading 24 hours of history (about 2 minutes)..."
   psqlc -v total_rows=3000000 -v seed=0.42 < db/seed/seed.sql >/dev/null
   psqlc < db/seed/backfill_rollup.sql >/dev/null

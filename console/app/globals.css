@@ -428,65 +428,64 @@ button.more:hover:not(:disabled) {
   background: #f3f6fb;
 }
 
-.incident-banner {
-  background: #d92d20;
-  color: #fff;
-  padding: 8px 20px;
-  text-align: center;
-  font-size: 14px;
-  position: sticky;
-  top: 0;
-  z-index: 4;
-}
-.incident-banner b {
-  letter-spacing: 0.04em;
-  margin-right: 8px;
-}
-.incident-banner button {
-  margin-left: 14px;
-  padding: 2px 12px;
-  border-radius: 6px;
-  border: 1px solid #fff;
-  background: transparent;
-  color: #fff;
-  font: inherit;
-  cursor: pointer;
-}
-.incident-banner button:hover:not(:disabled) {
-  background: #fff;
-  color: #d92d20;
-}
-.panel.incident {
-  border: 2px dashed #e8890c;
+.incident {
   background: #fffaf2;
+  border-bottom: 1px dashed #e8890c;
 }
-.incident-row {
+.incident-inner {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 5px 20px;
   display: flex;
   flex-wrap: wrap;
-  gap: 12px 16px;
-  align-items: flex-end;
+  gap: 6px 14px;
+  align-items: center;
+  font-size: 13px;
 }
-.incident-row button {
-  padding: 7px 16px;
-  border-radius: 8px;
+.incident-inner select {
+  font-size: 13px;
+  padding: 2px 6px;
+}
+.incident-inner b {
+  letter-spacing: 0.02em;
+}
+.incident-inner button {
+  padding: 3px 12px;
+  border-radius: 6px;
   border: 1px solid var(--line);
-  font: inherit;
-  cursor: pointer;
   background: #fff;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
 }
-.incident-row button.start {
+.incident-inner button.start {
   background: #e8890c;
   border-color: #e8890c;
   color: #fff;
 }
-.incident-row button.stop {
-  background: #d92d20;
-  border-color: #d92d20;
-  color: #fff;
-}
-.incident-row button:disabled {
+.incident-inner button:disabled {
   opacity: 0.6;
   cursor: default;
+}
+.incident.active {
+  background: #d92d20;
+  color: #fff;
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  border: 0;
+}
+.incident.active b {
+  letter-spacing: 0.04em;
+}
+.incident.active button {
+  background: transparent;
+  color: #fff;
+  border-color: #fff;
+}
+.incident.active button:hover:not(:disabled) {
+  background: #fff;
+  color: #d92d20;
 }
 .hint.bad {
   color: var(--bad);
@@ -498,4 +497,22 @@ button.more:hover:not(:disabled) {
   opacity: 0.45;
   transition: opacity 0.15s;
   pointer-events: none;
+}
+
+.conn-label {
+  font-size: 12.5px;
+  color: var(--muted);
+  align-self: center;
+  margin-right: 2px;
+  cursor: help;
+  border-bottom: 1px dotted var(--muted);
+}
+.vendors {
+  align-items: center;
+}
+button.link.more-rows {
+  margin-top: 6px;
+}
+.tbl tbody tr.click:hover td:first-child {
+  text-decoration: underline;
 }

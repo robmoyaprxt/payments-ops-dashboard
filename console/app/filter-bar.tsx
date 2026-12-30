@@ -1,4 +1,5 @@
 'use client';
+import { vendorName } from '../src/names.ts';
 import {
   chips,
   FAMILIES,
@@ -60,7 +61,7 @@ export function FilterBar({
         {select(
           'Vendor',
           filters.vendor,
-          VENDORS.map((v) => [v, v]),
+          VENDORS.map((v) => [v, vendorName(v)]),
           (v) => set({ vendor: v }),
           'All',
         )}

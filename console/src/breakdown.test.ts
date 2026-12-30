@@ -54,6 +54,13 @@ test('sorting by p95 puts the slow vendor first, and rows without a value last w
   );
 });
 
+test('vendor rows are named "Vendor 1", and the key stays the internal id', () => {
+  const rows = breakdownRows('vendor', bd({ vendor: { v1: { approved: 1 } } }), undefined);
+  assert.equal(rows[0].label, 'Vendor 1');
+  assert.equal(rows[0].key, 'v1');
+  assert.equal(breakdownRows('family', bd({ family: { purchase: { approved: 1 } } }), undefined)[0].label, 'purchase');
+});
+
 test('the unroutable tenant is labelled, and tenant and family rows have no p95 unless the histograms say so', () => {
   const rows = breakdownRows('tenant', bd({ tenant: { '~none': { approved: 3 }, t01: { approved: 5 } } }), undefined);
   assert.equal(rows.find((r) => r.key === '~none')!.label, 'Unroutable (no tenant)');

@@ -3,6 +3,7 @@
 // last 5 minutes. Pure, so it is tested without a browser.
 import type { Breakdowns, OutcomeCounts } from '../../contract/src/page.ts';
 import { percentileFromHistogram } from '../../contract/src/histogram.ts';
+import { vendorName } from './names.ts';
 
 export const UNROUTABLE = '~none';
 export type Kind = 'vendor' | 'family' | 'tenant';
@@ -47,7 +48,7 @@ export function breakdownRows(kind: Kind, bd5: Breakdowns | undefined, bd24: Bre
     }
     return {
       key,
-      label: key === UNROUTABLE ? 'Unroutable (no tenant)' : key,
+      label: key === UNROUTABLE ? 'Unroutable (no tenant)' : kind === 'vendor' ? vendorName(key) : key,
       five: figuresOf(five[key]),
       day: figuresOf(day[key]),
       p95,

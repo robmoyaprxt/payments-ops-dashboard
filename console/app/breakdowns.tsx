@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { MESSAGE_TYPES, sortRows, type BreakdownRow, type Column } from '../src/breakdown.ts';
+import { MESSAGE_TYPES, sortRows, UNROUTABLE, type BreakdownRow, type Column } from '../src/breakdown.ts';
 import type { Breakdowns, PageStatus } from '../../contract/src/page.ts';
 
 const pct = (x: number | null) => (x === null ? '–' : `${(x * 100).toFixed(1)}%`);
@@ -10,7 +10,9 @@ const ms = (x: number | null) =>
 
 // One breakdown table (R-VIEW-04): per row, the volume, approval rate and failure rate of the last 5 minutes and of the whole window,
 // and, for vendors and tenants, the p95 latency of the last 5 minutes. Click a column header to sort by it, so the slow vendor
-// (p95) or the busiest tenant (volume) comes first.
+// (p95) or the busiest tenant (volume) comes first. limit: show only the first rows of the sorted table, with a button for all of
+// them; the sort covers every row, not only the ones shown. The unroutable row is not a tenant: it stays at the foot, is not sorted,
+// not counted in the limit, and there is nothing to click on it.
 export function BreakdownTable({
   title,
   nameHeader,
@@ -19,6 +21,7 @@ export function BreakdownTable({
   showP95,
   onSelect,
   selected,
+  limit,
 }: {
   title: string;
   nameHeader: string;
@@ -27,9 +30,14 @@ export function BreakdownTable({
   showP95: boolean;
   onSelect?: (key: string) => void;
   selected?: string | null;
+  limit?: number;
 }) {
   const [sort, setSort] = useState<{ col: Column; dir: 'asc' | 'desc' }>({ col: 'v24', dir: 'desc' });
-  const sorted = sortRows(rows, sort.col, sort.dir);
+  const [all, setAll] = useState(false);
+  const pinned = rows.filter((r) => r.key === UNROUTABLE);
+  const sortable = rows.filter((r) => r.key !== UNROUTABLE);
+  const sorted = sortRows(sortable, sort.col, sort.dir);
+  const shown = limit && !all ? sorted.slice(0, limit) : sorted;
   const click = (col: Column) =>
     setSort((s) =>
       s.col === col ? { col, dir: s.dir === 'desc' ? 'asc' : 'desc' } : { col, dir: col === 'label' ? 'asc' : 'desc' },
@@ -44,6 +52,22 @@ export function BreakdownTable({
         {sort.col === col ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : ''}
       </button>
     </th>
+  );
+  const line = (r: BreakdownRow, clickable: boolean) => (
+    <tr
+      key={r.key}
+      className={`${clickable ? 'click' : ''} ${selected === r.key ? 'selected' : ''}`}
+      onClick={clickable ? () => onSelect?.(r.key) : undefined}
+    >
+      <td>{r.label}</td>
+      <td className="num">{n0(r.five.volume)}</td>
+      <td className="num">{pct(r.five.approval)}</td>
+      <td className="num">{pct(r.five.failure)}</td>
+      {showP95 && <td className="num">{ms(r.p95)}</td>}
+      <td className="num">{n0(r.day.volume)}</td>
+      <td className="num">{pct(r.day.approval)}</td>
+      <td className="num">{pct(r.day.failure)}</td>
+    </tr>
   );
   return (
     <div className="tbl-wrap">
@@ -79,23 +103,9 @@ export function BreakdownTable({
           </tr>
         </thead>
         <tbody>
-          {sorted.map((r) => (
-            <tr
-              key={r.key}
-              className={`${onSelect ? 'click' : ''} ${selected === r.key ? 'selected' : ''}`}
-              onClick={onSelect ? () => onSelect(r.key) : undefined}
-            >
-              <td>{r.label}</td>
-              <td className="num">{n0(r.five.volume)}</td>
-              <td className="num">{pct(r.five.approval)}</td>
-              <td className="num">{pct(r.five.failure)}</td>
-              {showP95 && <td className="num">{ms(r.p95)}</td>}
-              <td className="num">{n0(r.day.volume)}</td>
-              <td className="num">{pct(r.day.approval)}</td>
-              <td className="num">{pct(r.day.failure)}</td>
-            </tr>
-          ))}
-          {!sorted.length && (
+          {shown.map((r) => line(r, !!onSelect))}
+          {pinned.map((r) => line(r, false))}
+          {!rows.length && (
             <tr>
               <td colSpan={showP95 ? 8 : 7} className="empty-row">
                 No traffic
@@ -104,6 +114,11 @@ export function BreakdownTable({
           )}
         </tbody>
       </table>
+      {limit && sorted.length > limit && (
+        <button className="link more-rows" onClick={() => setAll(!all)}>
+          {all ? `Show top ${limit}` : `Show all ${sorted.length}`}
+        </button>
+      )}
     </div>
   );
 }

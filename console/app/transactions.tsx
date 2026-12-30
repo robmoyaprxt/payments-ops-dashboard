@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { vendorName } from '../src/names.ts';
 
 type Row = Record<string, unknown>;
 interface Fetched {
@@ -121,7 +122,7 @@ export function Transactions({
                 <td>{time(r.event_time)}</td>
                 <td title={String(r.event_id)}>{String(r.event_id).slice(0, 8)}</td>
                 {showTenant && <td>{String(r.tenant_id ?? '–')}</td>}
-                <td>{String(r.vendor_id)}</td>
+                <td>{vendorName(String(r.vendor_id))}</td>
                 <td>{String(r.mti)}</td>
                 <td>{String(r.family ?? '–')}</td>
                 <td>

@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { VENDORS } from '../src/filters.ts';
+import { vendorName } from '../src/names.ts';
 
 export interface Slowdown {
   vendorId: string;
@@ -51,70 +52,49 @@ export function useIncident(enabled: boolean) {
   return { active, busy, error, start, stop };
 }
 
-export function IncidentBanner({
-  active,
-  busy,
-  onStop,
-}: {
-  active: Slowdown | null;
-  busy: boolean;
-  onStop: () => void;
-}) {
-  if (!active) return null;
-  return (
-    <div className="incident-banner" role="alert">
-      <b>SIMULATED INCIDENT</b> Vendor {active.vendorId} is running {active.factor}× slower. This is a demonstration,
-      not real traffic.
-      <button onClick={onStop} disabled={busy}>
-        Stop the incident
-      </button>
-    </div>
-  );
-}
-
-export function IncidentPanel({ incident }: { incident: ReturnType<typeof useIncident> }) {
+// One compact row under the header, for operators. Idle: a small labelled control. Running: a red bar that stays in view, with the
+// vendor and a stop button. It says "simulated" in both states, because it is a demonstration, not real traffic.
+export function IncidentRow({ incident }: { incident: ReturnType<typeof useIncident> }) {
   const [vendor, setVendor] = useState('v3');
   const { active, busy, error, start, stop } = incident;
-  return (
-    <section className="panel incident" aria-label="Simulated incident">
-      <div className="panel-head">
-        <h2>Simulated incident</h2>
-        <span className="hint">
-          Operators only. Demonstration: it slows the simulated traffic of one vendor, nothing else.
-        </span>
-      </div>
-      <div className="incident-row">
-        <label className="f">
-          Vendor
-          <select
-            value={active?.vendorId ?? vendor}
-            onChange={(e) => setVendor(e.target.value)}
-            disabled={!!active || busy}
-            aria-label="Vendor to slow down"
-          >
-            {VENDORS.map((v) => (
-              <option key={v} value={v}>
-                {v}
-              </option>
-            ))}
-          </select>
-        </label>
-        {active ? (
-          <button className="stop" onClick={stop} disabled={busy}>
+  if (active) {
+    return (
+      <div className="incident active" role="alert">
+        <div className="incident-inner">
+          <b>SIMULATED INCIDENT</b>
+          <span>
+            {vendorName(active.vendorId)} is running {active.factor}× slower. A demonstration, not real traffic. Sort
+            the Vendors table by p95 to find it.
+          </span>
+          <button onClick={stop} disabled={busy}>
             Stop the incident
           </button>
-        ) : (
-          <button className="start" onClick={() => start(vendor)} disabled={busy}>
-            Slow down vendor {vendor} ({SLOWDOWN_FACTOR}×)
-          </button>
-        )}
-        <span className="hint">
-          {active
-            ? `Running since ${new Date(active.since).toLocaleTimeString('en-US', { hour12: false })}. Sort the Vendors table by p95 to find it.`
-            : 'Then sort the Vendors table by p95 to find the slow vendor.'}
-        </span>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="incident" aria-label="Simulated incident">
+      <div className="incident-inner">
+        <b>Simulated incident</b>
+        <span className="hint">demo, operators only</span>
+        <select
+          value={vendor}
+          onChange={(e) => setVendor(e.target.value)}
+          disabled={busy}
+          aria-label="Vendor to slow down"
+        >
+          {VENDORS.map((v) => (
+            <option key={v} value={v}>
+              {vendorName(v)}
+            </option>
+          ))}
+        </select>
+        <button className="start" onClick={() => start(vendor)} disabled={busy}>
+          Slow down {vendorName(vendor)} ({SLOWDOWN_FACTOR}×)
+        </button>
         {error && <span className="hint bad">Could not reach the incident control ({error})</span>}
       </div>
-    </section>
+    </div>
   );
 }

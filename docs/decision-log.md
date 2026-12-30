@@ -194,17 +194,17 @@ entries, first logged as about 19:15 and 19:25, are now about 19:06 and 19:07.
 
 ## Phase 4: build, tasks 1 to 5 (Kiro CLI, Claude Sonnet 5.5, from 19:12)
 
-Tasks 1 to 5 were built in one run, one commit each, every "done when" check run before the next task. Stopped after task 5, when
+Tasks 1 to 5 were built in one run, one commit each (the times below are the commit times; the first version of this table had guessed ones), every "done when" check run before the next task. Stopped after task 5, when
 live traffic reached the screen. Test results are in the commit messages and the task notes below; the README comes in phase 6.
 
 | Time | Task | What happened | Taken by |
 |---|---|---|---|
-| 19:12 | Cleanup | tasks.md shortened to 10 tasks, vendor-silent button and extra charts moved to future work, phase 3 times corrected (commit 095ef2b) | Kiro, as Roberto asked |
-| ~19:35 | 1 Stack | Own PostgreSQL 17 (55433) and Kafka (59092), localhost only, own volume; passwords generated into an ignored `.env`; versions pinned; seed scripts moved from `bench/sql` to `db/seed`. Smoke message through the Confluent client passed (edcf955) | Kiro |
-| ~19:45 | 2 Capture | Contract, capture module, simulator. 11 unit tests. About 153 events a second on the topic, keys per D-02, a health event every 5.0 s, 0 drops. Loop delay p99 1.30 ms capture off against 1.5 to 1.7 ms on; decision lateness p99 1.5 against 1.6 ms (fdf7e5b) | Kiro |
-| ~19:55 | 3 Ingest | Batches of about 1 s, three rollups in the same statement, offsets after the commit. `rollupcheck` 34/34 and `checks` 30/30 on live data. A restart and a SIGKILL of ingest during traffic: 60,290 events on the topic, 60,290 in the database (3c81e0c) | Kiro |
-| ~20:10 | 4 API | `GET /page`, tenant from the session, 403 and a log line for another tenant, derived data age and vendor status, 7 API tests against the live database. Queries, scope and response types moved out of `bench/` (606560a) | Kiro |
-| ~20:35 | 5 Console | Next.js page with role switcher, key figures, volume and latency charts with a coverage strip, vendor status and data age always visible, polling per D-03. Checked with headless Chrome in both roles; the volume figure changed with every poll, largest gap 2.3 s | Kiro |
+| 19:14 | Cleanup (095ef2b) | tasks.md shortened to 10 tasks, vendor-silent button and extra charts moved to future work, phase 3 times corrected (commit 095ef2b) | Kiro, as Roberto asked |
+| 19:24 | 1 Stack (edcf955) | Own PostgreSQL 17 (55433) and Kafka (59092), localhost only, own volume; passwords generated into an ignored `.env`; versions pinned; seed scripts moved from `bench/sql` to `db/seed`. Smoke message through the Confluent client passed (edcf955) | Kiro |
+| 19:31 | 2 Capture (fdf7e5b) | Contract, capture module, simulator. 11 unit tests. About 153 events a second on the topic, keys per D-02, a health event every 5.0 s, 0 drops. Loop delay p99 1.30 ms capture off against 1.5 to 1.7 ms on; decision lateness p99 1.5 against 1.6 ms (fdf7e5b) | Kiro |
+| 19:37 | 3 Ingest (3c81e0c) | Batches of about 1 s, three rollups in the same statement, offsets after the commit. `rollupcheck` 34/34 and `checks` 30/30 on live data. A restart and a SIGKILL of ingest during traffic: 60,290 events on the topic, 60,290 in the database (3c81e0c) | Kiro |
+| 19:44 | 4 API (606560a) | `GET /page`, tenant from the session, 403 and a log line for another tenant, derived data age and vendor status, 7 API tests against the live database. Queries, scope and response types moved out of `bench/` (606560a) | Kiro |
+| 19:52 | 5 Console (24007b1) | Next.js page with role switcher, key figures, volume and latency charts with a coverage strip, vendor status and data age always visible, polling per D-03. Checked with headless Chrome in both roles; the volume figure changed with every poll, largest gap 2.3 s | Kiro |
 
 ### Mistakes and fixes during the build
 
@@ -233,3 +233,16 @@ tasks 9 and 10.
 | 20:28 | Demo result | Banner 0.2 s after the click. The p95 of the slowed vendor in the 5-minute breakdown doubled after 27.9 s, not within 5 s: the p95 of a 5-minute window cannot move faster than the share of slow requests in it allows. Sorted first by p95 at the same moment. One click on its row and a latency filter reach its slow transactions | Kiro |
 | 20:32 | Mistake and fix (d62c5bf) | I committed task 8 after running the task 7 browser check in the same command and not reading its "2 failed". The failures were real: after a filter change the list showed the previous filter's rows under the new chips until the new data arrived. Fixed in its own commit, three clean runs after | Kiro |
 | ~20:40 | Formatting | Prettier 3.10.3 at 120 columns on contract, capture, ingest, api, console, simulator and scripts (57 files), in its own commit; all tests and checks run again after it | Kiro, as Roberto asked |
+
+### Six fixes before phase 5 (Kiro CLI, Claude Sonnet 5.5, from 20:48)
+
+Roberto confirmed the two open choices: ingest stops on unclassified errors, and the time range is 1, 6 or 24 hours.
+
+| Item | What changed |
+|---|---|
+| Failed full load | The loading logic moved out of the page into `console/src/loader.ts`. A failed full load is retried with a backoff of 1, 2, 4 and then 8 s; no poll is made and nothing is shown from it until a full load works. A failed first load shows the error and the time of the next try; after a change of filters or role the previous view stays, dimmed, with the error. A failed background reload is retried while the polls go on. 4 tests with a fake clock, and a browser check that makes the first three full loads fail |
+| Layout | The simulated incident is one compact row under the header (a red sticky bar while it runs). Tenants show the top 10 with "Show all 50", the sort covering all 50, the unroutable row pinned at the foot. Order: Breakdowns, Transactions, Pipeline last |
+| `start.sh` | Stops the simulator, waits 5 s, then stops ingest before a reseed |
+| Names | "Vendor connections" label, "Vendor 2" for `v2` in the status row, the breakdowns, the filter, the chips, the list and the incident control (the URL and the API keep `v2`). Tooltip with the meaning of the status; the last heartbeat time only for operators |
+| Checks and notes | `demo-check.ts` slows down the vendor it is given (run for Vendor 2: banner 0.2 s, p95 doubled after 28.3 s). The unroutable row is not clickable and does not look it. The page note says "within about 2%": the largest error of 12 whole-window percentiles on the 3 M events is 1.2% (it was 8.1% with the bucket middle). The requirements and the design still say "about 8%" in places; they were not changed, since they are settled |
+| Log | The times of tasks 1 to 5 now are the commit times (the first version had guessed ones, all later than the commits) |

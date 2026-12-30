@@ -5,7 +5,8 @@ import { spawn } from 'node:child_process';
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-export async function openConsole(role: string, width = 1280, height = 1100, path = '/') {
+// init: a script that runs in the page before any of its own scripts (the checks use it to make a request fail).
+export async function openConsole(role: string, width = 1280, height = 1100, path = '/', init?: string) {
   const port = 9300 + Math.floor(Math.random() * 500);
   const chrome = spawn(
     CHROME,
@@ -53,6 +54,8 @@ export async function openConsole(role: string, width = 1280, height = 1100, pat
     value: encodeURIComponent(role),
     url: 'http://127.0.0.1:3100/',
   });
+  await send('Page.enable');
+  if (init) await send('Page.addScriptToEvaluateOnNewDocument', { source: init });
   await send('Page.navigate', { url: `http://127.0.0.1:3100${path}` });
   const evaluate = async (expression: string) =>
     (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result?.value;

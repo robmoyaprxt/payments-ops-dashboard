@@ -1,6 +1,8 @@
 // The filters of the page (R-VIEW-02), kept in the URL so a view can be bookmarked and the back button works. Pure, so the parsing,
 // the serializing and the chips are tested without a browser. Every value is checked against what the page offers: the address bar is
 // input like any other.
+import { vendorName } from './names.ts';
+
 export const RANGES = ['1h', '6h', '24h'] as const;
 export type Range = (typeof RANGES)[number];
 export const RANGE_LABEL: Record<Range, string> = { '1h': 'last hour', '6h': 'last 6 hours', '24h': 'last 24 hours' };
@@ -87,7 +89,7 @@ const hhmm = (v: string) =>
 export function chips(f: Filters): Chip[] {
   const out: Chip[] = [];
   if (f.tenant) out.push({ id: 'tenant', label: `Tenant ${f.tenant}`, remove: { tenant: undefined } });
-  if (f.vendor) out.push({ id: 'vendor', label: `Vendor ${f.vendor}`, remove: { vendor: undefined } });
+  if (f.vendor) out.push({ id: 'vendor', label: vendorName(f.vendor), remove: { vendor: undefined } });
   if (f.mti)
     out.push({
       id: 'mti',

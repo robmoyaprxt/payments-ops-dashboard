@@ -1,20 +1,18 @@
 'use client';
-// The console page (R-VIEW-01 to R-VIEW-04, R-VIEW-06, R-VIEW-09, R-VIEW-10). It follows D-03:
-//   - a full load of the time range when the page opens, the role changes or a filter changes;
-//   - then a poll of the last 5 minutes every 2 s (10% jitter, timed from the start of each request, a tick skipped while
-//     the previous poll runs, paused while the tab is hidden);
-//   - and a background reload of the whole range, the first at a random point in the first 60 s, then every 60 s (10% jitter).
-// Every response is merged into what the page holds by the sequence number of its request, so a slow reload never
-// overwrites minutes that a newer poll already updated (ViewState). The filters live in the URL.
+// The console page (R-VIEW-01 to R-VIEW-04, R-VIEW-06, R-VIEW-09, R-VIEW-10). Loading follows D-03 and lives in src/loader.ts:
+// a full load of the time range when the page opens, the role changes or a filter changes, retried with a backoff while it fails;
+// only then a poll of the last 5 minutes every 2 s and a background reload every minute. The filters live in the URL.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ViewState } from '../src/merge.ts';
+import { startLoader } from '../src/loader.ts';
 import { buildSeries, figures, type Bucket } from '../src/series.ts';
 import { breakdownRows, figuresOf, UNROUTABLE } from '../src/breakdown.ts';
 import { NOT_COUNTED_MTIS, NO_FILTERS, RANGE_SHORT, parseFilters, toSearch, type Filters } from '../src/filters.ts';
+import { CONNECTIONS_MEANING, vendorName, vendorTitle } from '../src/names.ts';
 import { BreakdownTable, MessageTypes, PipelinePanel } from './breakdowns.tsx';
 import { LatencyChart, Legend, VolumeChart } from './charts.tsx';
 import { FilterBar } from './filter-bar.tsx';
-import { IncidentBanner, IncidentPanel, useIncident } from './incident.tsx';
+import { IncidentRow, useIncident } from './incident.tsx';
 import { Transactions } from './transactions.tsx';
 import type { PageResponse, VendorState } from '../../contract/src/page.ts';
 
@@ -43,10 +41,11 @@ export default function Dashboard() {
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [version, setVersion] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [retryAt, setRetryAt] = useState<number | null>(null);
   const [receivedAt, setReceivedAt] = useState(0);
   const [reloadedAt, setReloadedAt] = useState(0);
   const [applying, setApplying] = useState(false);
-  const [viewSearch, setViewSearch] = useState<string | null>(null); // the filters what the page holds was loaded for
+  const [loadedKey, setLoadedKey] = useState<string | null>(null); // the role and filters what the page holds was loaded for
   const [now, setNow] = useState(0);
   const [chartRange, setChartRange] = useState<'60m' | 'long'>('60m');
   const vs = useRef(new ViewState());
@@ -76,74 +75,44 @@ export default function Dashboard() {
   }, []);
 
   const pageSearch = toSearch(filters, true);
+  const key = `${role}|${pageSearch}`;
   useEffect(() => {
     if (!ready) return;
-    let alive = true,
-      seq = 0,
-      pollBusy = false,
-      reloadBusy = false,
-      swapped = false;
-    const state = new ViewState(); // replaces what the page holds when its first response arrives, so the page does not blank out
-    const timers: number[] = [];
-    const later = (f: () => void, delay: number) => {
-      if (alive) timers.push(window.setTimeout(f, delay));
-    };
     setApplying(true);
     setError(null);
-
-    const request = async (mode: 'full' | 'poll') => {
-      const n = ++seq; // taken when the request starts
-      try {
+    setRetryAt(null);
+    return startLoader({
+      fetchPage: async (mode) => {
         const r = await fetch(`/api/page?mode=${mode}${pageSearch ? `&${pageSearch}` : ''}`, { cache: 'no-store' });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        const body = (await r.json()) as PageResponse;
-        if (!alive) return;
-        state.apply(body, n);
-        if (!swapped) {
-          swapped = true;
-          vs.current = state;
-          setViewSearch(pageSearch);
-          setApplying(false);
-          setReloadedAt(0);
-        }
+        return (await r.json()) as PageResponse;
+      },
+      schedule: (fn, delay) => {
+        const id = window.setTimeout(fn, delay);
+        return () => window.clearTimeout(id);
+      },
+      hidden: () => document.hidden,
+      // The first full load worked: the page now holds this, and until then it kept the previous view (dimmed) or its loading state.
+      onLoaded: (state) => {
+        vs.current = state;
+        setLoadedKey(key);
+        setApplying(false);
+      },
+      onChange: (mode) => {
         setReceivedAt(Date.now());
         if (mode === 'full') setReloadedAt(Date.now());
-        setError(null);
         setVersion((v) => v + 1);
-      } catch (e) {
-        if (alive) {
-          setError((e as Error).message);
-          setApplying(false);
-        }
-      } // the last result stays on the screen
-    };
-    const poll = () => {
-      later(poll, 2000 * (0.9 + Math.random() * 0.2));
-      if (document.hidden || pollBusy) return;
-      pollBusy = true;
-      void request('poll').finally(() => {
-        pollBusy = false;
-      });
-    };
-    const reload = () => {
-      later(reload, 60000 * (0.9 + Math.random() * 0.2));
-      if (document.hidden || reloadBusy) return;
-      reloadBusy = true;
-      void request('full').finally(() => {
-        reloadBusy = false;
-      });
-    };
-    void request('full').then(() => {
-      poll();
-      later(reload, Math.random() * 60000);
+      },
+      onError: (message, retryIn) => {
+        setError(message);
+        setRetryAt(retryIn === null ? null : Date.now() + retryIn);
+        if (message) setApplying(false);
+      },
     });
-    return () => {
-      alive = false;
-      timers.forEach(clearTimeout);
-    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, role, pageSearch]);
 
-  const stale = viewSearch !== pageSearch; // what the page holds belongs to the previous filters: shown dimmed, and not in the list
+  const stale = loadedKey !== key; // what the page holds belongs to the previous role or filters: shown dimmed, and not in the list
   const hours = HOURS[filters.range];
   const long = filters.range === '1h' ? false : chartRange === 'long';
   const view = useMemo(() => {
@@ -172,6 +141,8 @@ export default function Dashboard() {
   const ageMs = status?.dataAgeMs == null ? null : status.dataAgeMs + Math.max(0, now - receivedAt);
   const ageClass = ageMs === null ? 'bad' : ageMs <= 10000 ? 'ok' : ageMs <= 30000 ? 'warn' : 'bad';
   const short = RANGE_SHORT[filters.range];
+  const retrySec = retryAt === null ? null : Math.max(0, Math.ceil((retryAt - now) / 1000));
+  const retryText = retrySec === null ? '' : ` Trying again in ${retrySec} s.`;
   const changeRole = (v: string) => {
     writeRole(v);
     setRole(v);
@@ -184,9 +155,9 @@ export default function Dashboard() {
     );
 
   // Clicking a breakdown row applies that row as a filter and shows its transactions (R-VIEW-03).
-  const select = (kind: 'vendor' | 'family' | 'tenant') => (key: string) => {
-    if (key === UNROUTABLE) return; // no tenant: nothing to filter on
-    applyFilters({ ...filters, [kind]: key, from: undefined, to: undefined });
+  const select = (kind: 'vendor' | 'family' | 'tenant') => (rowKey: string) => {
+    if (rowKey === UNROUTABLE) return; // no tenant: nothing to filter on
+    applyFilters({ ...filters, [kind]: rowKey, from: undefined, to: undefined });
     toTransactions();
   };
   // Clicking a chart segment lists the transactions of that outcome class in that bucket's minutes.
@@ -221,29 +192,37 @@ export default function Dashboard() {
             <span className={`dot ${ageClass}`} />
             Data age <b>{ageMs === null ? 'unknown' : `${Math.round(ageMs / 1000)} s`}</b>
           </span>
-          <span className="vendors" aria-label="Vendor status">
+          <span className="vendors" aria-label="Vendor connections">
+            <span className="conn-label" title={CONNECTIONS_MEANING}>
+              Vendor connections
+            </span>
             {(status?.vendors ?? []).map((v) => (
-              <span key={v.vendorId} className="pill" title={`Vendor ${v.vendorId}: ${v.state}`}>
+              <span key={v.vendorId} className="pill" title={vendorTitle(v, platform, now)}>
                 <span className={`dot ${STATE_DOT[v.state]}`} />
-                {v.vendorId} <small>{v.state}</small>
+                {vendorName(v.vendorId)} <small>{v.state}</small>
               </span>
             ))}
           </span>
         </div>
       </header>
+      {platform && <IncidentRow incident={incident} />}
 
-      <IncidentBanner active={incident.active} busy={incident.busy} onStop={incident.stop} />
-      <main className={`page${stale ? ' stale' : ''}`}>
+      <main className={`page${stale && view.loaded ? ' stale' : ''}`}>
         <FilterBar filters={filters} platform={platform} busy={applying} onChange={applyFilters} />
-        {error && view.loaded && (
+        {error && !view.loaded && (
+          <div className="banner" role="status">
+            Cannot load the page: {error}.{retryText}
+          </div>
+        )}
+        {error && view.loaded && stale && (
+          <div className="banner" role="status">
+            Cannot load this view ({error}). Showing the previous view, dimmed, until it loads.{retryText}
+          </div>
+        )}
+        {error && view.loaded && !stale && (
           <div className="banner" role="status">
             The query API is not answering ({error}). Showing the last result, received{' '}
             {Math.round((now - receivedAt) / 1000)} s ago.
-          </div>
-        )}
-        {error && !view.loaded && (
-          <div className="banner" role="status">
-            Cannot load the page: {error}. Retrying.
           </div>
         )}
 
@@ -366,10 +345,19 @@ export default function Dashboard() {
                   showP95
                   onSelect={select('tenant')}
                   selected={filters.tenant}
+                  limit={10}
                 />
               )}
               <MessageTypes five={view.bd5} day={view.bd24} windowLabel={short} />
             </section>
+
+            <Transactions
+              liveRows={view.liveRows}
+              search={toSearch(filters)}
+              windowed={!!(filters.from && filters.to)}
+              showTenant={platform}
+              stale={stale}
+            />
 
             {platform && (
               <PipelinePanel
@@ -384,24 +372,14 @@ export default function Dashboard() {
               />
             )}
 
-            {platform && <IncidentPanel incident={incident} />}
-
-            <Transactions
-              liveRows={view.liveRows}
-              search={toSearch(filters)}
-              windowed={!!(filters.from && filters.to)}
-              showTenant={platform}
-              stale={stale}
-            />
-
             <p className="note">
               {platform
                 ? 'Operator view: all tenants and unroutable traffic. '
                 : `Tenant view: ${role.slice(7)} only. `}
-              Percentiles come from merged latency histograms, within about 8% for a whole window; per-minute p99 of a
-              small tenant is not reliable. The page asks for new data every 2 s. The latest minute is drawn lighter
-              while it is in progress. A minute is shown as zero only when its coverage is complete; otherwise it is
-              marked partial or no data.
+              Percentiles are read from latency histograms: within about 2% of the exact values for a whole window
+              (measured on 3 million events); a single minute with few requests is less exact, most of all p99. The page
+              asks for new data every 2 s. The latest minute is drawn lighter while it is in progress. A minute is shown
+              as zero only when its coverage is complete; otherwise it is marked partial or no data.
             </p>
           </>
         )}
