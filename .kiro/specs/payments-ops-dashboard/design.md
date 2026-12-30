@@ -1,7 +1,8 @@
 # Design: payments operations dashboard
 
 Status: draft 6, after three independent reviews (the first is in `docs/design-review.md`) and the phase 2 measurements (`docs/measurements.md`, the third-review round in section 13). Decisions cite requirement IDs from `requirements.md`. Each decision states the
-trigger that would make us revisit it.
+trigger that would make us revisit it. The pipeline was built and tested after sections 1 to 7 were written: where they say something
+is untested until phase 5, the results are in `docs/measurements.md` section 14.
 
 ## 1. How the pieces work together (happy path)
 
@@ -644,3 +645,58 @@ until phase 5.
 Node process stands in for the browsers; there is no pipeline, so event-to-screen delay is not measured; the data is
 synthetic; runs are 30 pages and 60 s. In the 50-tenant run all viewers opened within 2 s, so their reloads coincide,
 which is harsher than viewers opening at different times.
+
+## 8. Integration with the existing platform
+
+The brief names the platform's technology, not its code. Lines marked **(assumption)** are ours, to confirm.
+
+| Part | In the prototype | In production | What changes in the platform's code |
+|---|---|---|---|
+| Connector | Simulator, one instance | The existing connector service, a Node.js process **(assumption)** | Add the capture module: start it at boot, call `record()` once when processing of a message ends, add the on/off flag, flush on shutdown |
+| Kafka | One local broker, no authentication | Existing MSK: new topic `txn-metrics`, 6 partitions, short retention, 3 copies | Topic and access rules; the client's sign-in settings for MSK in `capture/src/kafka-sink.ts` and ingest |
+| Aurora | PostgreSQL 17 container | Existing Aurora PostgreSQL: own `ops_metrics` schema and roles, queries on a reader | Run `db/schema` as a migration; deploy ingest as its own service, 2 or more replicas |
+| Query API | Small Node service | Routes inside an existing backend service **(assumption, A-15)** | Mount `/page` and `/transactions` with their own connection pool and database role |
+| Login and roles | Role switcher and an `x-ops-session` header | The console's login **(assumption, A-03)** | Replace `parseSession` so the tenant comes from the signed-in session, never from the request |
+| Console page | Its own Next.js app | A route in the existing console | Move the page and its components; drop the role switcher and the incident button |
+
+```ts
+const { sink } = createKafkaSink(brokers, 'txn-metrics');
+const capture = new Capture({ instanceId, sink });
+capture.start();
+
+// When processing of a message ends, whatever the result, including no response sent.
+capture.record({
+  tenantId,     // the platform's routing decision; not an ISO 8583 field; null if unroutable
+  vendorId,     // the vendor connection the message arrived on
+  mti,          // message type indicator of the request
+  family,       // from DE3, processing code: its first two digits, the transaction type
+  outcomeCode,  // DE39, response code sent; 'NR' when no response was sent
+  amountMinor,  // DE4, transaction amount, in minor units
+  currency,     // DE49, currency code, as the three-letter code
+  latencyMs,    // measured by the connector
+});
+```
+
+Capture adds the event id and time. **Never pass the card number (DE2) or BIN**, track data (DE35, DE45), PIN data
+(DE52), chip data (DE55) or the raw message. Capture copies only the fields above; its card-number check is a backstop.
+Field numbers are those of ISO 8583:1987 ([reference](https://en.wikipedia.org/wiki/ISO_8583), checked 2026-12-29).
+Later versions use longer response codes, and networks differ in their codes, so each vendor needs its own mapping in
+`contract/src/outcome-codes.json`.
+
+**To build before production**
+- Real login; tenant and vendor lists from configuration (they are hard-coded in the console and seed).
+- Rejected events shown on the page: today they are only counted in the connector's log.
+- Per-tenant capture flags that change without a restart, flush on shutdown, health events to every partition.
+- Drill-down audit entry, encryption in transit, managed secrets, alerts and metrics export, CI/CD and infrastructure as code.
+- Amounts for currencies without two decimals (the page divides by 100).
+
+**Rollout.** Schema and topic; then ingest; then the API and the page, hidden; then capture, switched off. Turn it on for
+one connector instance (per tenant once those flags exist), compare authorization latency, and widen.
+**Switching off:** turn capture off; authorizations do not depend on any other part. In the prototype the switch is
+`CAPTURE=off` and needs a restart. **The page takes 24 hours to fill:** there is no backfill of earlier traffic.
+
+**To confirm with the platform team**
+- Connector runtime and load on its event loop; ISO 8583 version, response codes and processing codes for each vendor.
+- How the tenant is decided, what is unroutable, and the vendors' heartbeat interval (A-14).
+- Aurora instance size and spare capacity; MSK cluster limits and sign-in.
+- Console sign-in and roles; compliance scope (A-02, A-09); who operates the new services.
