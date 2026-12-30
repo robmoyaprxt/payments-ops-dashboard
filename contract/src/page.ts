@@ -7,12 +7,17 @@ export type Window = [string, string];   // start and end as ISO strings, aligne
 // the last 5 minutes keeps every figure consistent.
 export interface MinuteData { m: string; c: Record<string, number>; h: [number, number][] }
 
+// Outcome class -> number of authorization and financial requests. Volume, approval rate and failure rate of a row follow from it.
+export type OutcomeCounts = Record<string, number>;
+export type SparseHistogram = [number, number][];   // [bucket, count] pairs
+
 export interface Breakdowns {
-  vendor: Record<string, { all: number; af: number }>;
-  outcome: Record<string, { all: number; af: number }>;
-  messageClass: Record<string, { all: number; af: number }>;
-  tenant?: Record<string, { all: number; af: number }>;   // platform operators only
-  family: Record<string, Record<string, number>>;         // family -> outcome class -> count, authorization and financial only
+  vendor: Record<string, OutcomeCounts>;
+  family: Record<string, OutcomeCounts>;
+  tenant?: Record<string, OutcomeCounts>;   // platform operators without a tenant filter only. '~none' is unroutable traffic (R-DATA-06)
+  messageClass: Record<string, { all: number; af: number }>;   // advices and reversals are counted apart from the rates (R-DATA-10)
+  // Latency histograms of the window per vendor and per tenant. Polls only: they are the "last 5 min" p95 of the breakdown rows.
+  latency?: { vendor: Record<string, SparseHistogram>; tenant?: Record<string, SparseHistogram> };
 }
 
 // Health events received in the minute (12 are expected) and whether drops were counted in it (R-VIEW-09).

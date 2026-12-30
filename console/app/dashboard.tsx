@@ -9,6 +9,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ViewState } from '../src/merge.ts';
 import { buildSeries, figures } from '../src/series.ts';
+import { breakdownRows, figuresOf, UNROUTABLE } from '../src/breakdown.ts';
+import { BreakdownTable, MessageTypes, PipelinePanel } from './breakdowns.tsx';
 import { LatencyChart, Legend, VolumeChart } from './charts.tsx';
 import type { PageResponse, VendorState } from '../../contract/src/page.ts';
 
@@ -28,6 +30,7 @@ export default function Dashboard() {
   const [version, setVersion] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [receivedAt, setReceivedAt] = useState(0);
+  const [reloadedAt, setReloadedAt] = useState(0);
   const [now, setNow] = useState(0);
   const [range, setRange] = useState<'60m' | '24h'>('60m');
   const vs = useRef(new ViewState());
@@ -39,7 +42,7 @@ export default function Dashboard() {
     let alive = true, seq = 0, pollBusy = false, reloadBusy = false;
     const timers: number[] = [];
     const later = (f: () => void, delay: number) => { if (alive) timers.push(window.setTimeout(f, delay)); };
-    vs.current = new ViewState(); setVersion((v) => v + 1); setError(null); setReceivedAt(0);
+    vs.current = new ViewState(); setVersion((v) => v + 1); setError(null); setReceivedAt(0); setReloadedAt(0);
 
     const request = async (mode: 'full' | 'poll') => {
       const n = ++seq;   // taken when the request starts
@@ -48,7 +51,7 @@ export default function Dashboard() {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const body = (await r.json()) as PageResponse;
         if (!alive) return;
-        vs.current.apply(body, n); setReceivedAt(Date.now()); setError(null); setVersion((v) => v + 1);
+        vs.current.apply(body, n); setReceivedAt(Date.now()); if (mode === 'full') setReloadedAt(Date.now()); setError(null); setVersion((v) => v + 1);
       } catch (e) { if (alive) setError((e as Error).message); }   // the last result stays on the screen
     };
     const poll = () => {
@@ -68,7 +71,9 @@ export default function Dashboard() {
   const view = useMemo(() => {
     const s = vs.current, t = s.totals();
     const series = range === '60m' ? buildSeries(s, 1, 60, Date.now()) : buildSeries(s, 5, 288, Date.now());
-    return { series, totals: t, fig: figures(t.counts), status: s.status?.v, loaded: s.end !== '' };
+    const bd5 = s.bd5?.v, bd24 = s.bd24?.v;
+    return { series, totals: t, fig: figures(t.counts), status: s.status?.v, loaded: s.end !== '', bd5, bd24,
+      vendors: breakdownRows('vendor', bd5, bd24), families: breakdownRows('family', bd5, bd24), tenants: breakdownRows('tenant', bd5, bd24) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version, range]);
 
@@ -133,6 +138,20 @@ export default function Dashboard() {
               <LatencyChart series={view.series} />
               <Legend kind="latency" />
             </section>
+
+            <section className="panel">
+              <div className="panel-head">
+                <h2>Breakdowns</h2>
+                <span className="hint">Last 5 min updates with every poll. {reloadedAt ? `The 24 h figures were reloaded ${Math.max(0, Math.round((now - reloadedAt) / 1000))} s ago; they reload every minute.` : 'The 24 h figures load with the first reload.'}</span>
+              </div>
+              <BreakdownTable title="Vendors" nameHeader="Vendor" rows={view.vendors} windowLabel="24 h" showP95 />
+              <BreakdownTable title="Families" nameHeader="Family" rows={view.families} windowLabel="24 h" showP95={false} />
+              {platform && <BreakdownTable title="Tenants" nameHeader="Tenant" rows={view.tenants} windowLabel="24 h" showP95 />}
+              <MessageTypes five={view.bd5} day={view.bd24} windowLabel="24 h" />
+            </section>
+
+            {platform && <PipelinePanel status={status} nowMs={now} receivedAt={receivedAt} unroutable={{
+              five: figuresOf(view.bd5?.tenant?.[UNROUTABLE]).volume, day: figuresOf(view.bd24?.tenant?.[UNROUTABLE]).volume, failure: figuresOf(view.bd24?.tenant?.[UNROUTABLE]).failure }} />}
 
             <p className="note">
               {platform ? 'Operator view: all tenants and unroutable traffic. ' : `Tenant view: ${role.slice(7)} only. `}

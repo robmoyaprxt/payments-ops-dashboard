@@ -98,7 +98,7 @@ harness and the product run the same SQL and the same merge rule. The bench chec
     - The operator view shows everything.
   - Depends on: 4.
 
-- [ ] 6. Breakdowns
+- [x] 6. Breakdowns
   - Breakdowns by vendor, outcome class and family, and by tenant for operators only. Each shows "last 5 min" and "24 h", plus the time of the last reload. Reversals and advices appear as separate counts. Operators also see unroutable traffic, drop counts and instance health.
   - _Requirements: R-VIEW-01 (breakdowns), R-VIEW-04, R-VIEW-10, R-DATA-06, R-DATA-10_
   - Done when:

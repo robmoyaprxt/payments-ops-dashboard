@@ -42,6 +42,9 @@ test('a tenant gets its own page in both modes: no other tenant, no tenant break
     assert.equal(body.breakdowns.tenant, undefined);
     assert.deepEqual(Object.keys(body.breakdowns.vendor), ['v5']);   // t10 uses v5 (A-11)
     assert.equal(body.status.instances, undefined);
+    assert.equal(body.breakdowns.latency?.tenant, undefined);   // no per-tenant latency for a tenant user
+    if (mode === 'poll') assert.deepEqual(Object.keys(body.breakdowns.latency?.vendor ?? {}), ['v5']);
+    else assert.equal(body.breakdowns.latency, undefined);      // the full load carries no 5-minute latency
     assert.equal(body.status.vendors.length, 1);
     assert.equal('lastHeartbeatAt' in body.status.vendors[0], false);
   }
@@ -69,6 +72,9 @@ test('the platform scope sees every tenant and the events with no tenant (R-SEC-
   assert.ok(tenants.includes('~none'), 'unroutable traffic');
   assert.equal(tenants.filter((t) => t !== '~none').length, 50);
   assert.ok((body.status.instances?.length ?? 0) >= 1);
+  const poll = (await get('/page?mode=poll', 'platform')).body;
+  assert.equal(Object.keys(poll.breakdowns.latency?.vendor ?? {}).length, 5);
+  assert.ok(Object.keys(poll.breakdowns.latency?.tenant ?? {}).length >= 50);
   assert.ok(body.status.vendors.every((v) => v.lastHeartbeatAt));
   const until = cut();
   assert.equal(counted(body, until), await direct('', body, until));

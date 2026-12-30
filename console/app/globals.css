@@ -37,3 +37,27 @@ svg.chart { width: 100%; height: auto; display: block; }
 svg text { font-size: 11px; fill: var(--muted); font-family: inherit; }
 .note { color: var(--muted); font-size: 12.5px; margin-top: 14px; }
 .empty { color: var(--muted); padding: 40px 0; text-align: center; }
+
+.hint { color: var(--muted); font-size: 13px; }
+.tbl-wrap { margin: 6px 0 22px; overflow-x: auto; }
+.tbl-wrap h3 { margin: 0 0 6px; font-size: 14px; font-weight: 650; }
+.tbl { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.tbl th, .tbl td { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tbl .num { text-align: right; }
+.tbl thead th { color: var(--muted); font-weight: 600; font-size: 12.5px; }
+.tbl thead th.group { text-align: center; border-bottom: 1px solid var(--line); color: var(--ink); }
+.tbl th button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.tbl th button:hover { color: var(--ink); text-decoration: underline; }
+.tbl th[aria-sort='ascending'] button, .tbl th[aria-sort='descending'] button { color: var(--ink); }
+.tbl tbody tr.click { cursor: pointer; }
+.tbl tbody tr.click:hover { background: #f3f6fb; }
+.tbl tbody tr.selected { background: #e8f0fd; }
+.tbl.small { max-width: 640px; }
+.tbl .bad, .mini .value.bad { color: var(--bad); font-weight: 650; }
+.empty-row { color: var(--muted); text-align: center !important; }
+.note.tight { margin: 6px 0 0; }
+.mini-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.mini { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+.mini .label { color: var(--muted); font-size: 12.5px; }
+.mini .value { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.mini .sub { color: var(--muted); font-size: 12px; }

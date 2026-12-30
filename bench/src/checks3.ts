@@ -32,7 +32,7 @@ export async function deltacheck(ctx: { api: pg.Pool; admin: pg.Pool; writer: pg
     const from = end - (mode === 'full' ? 24 * 3600e3 : 5 * 60e3);
     const minutes = [];
     for (let t = from; t < end; t += 60e3) minutes.push({ m: iso(t), c: { approved: n }, h: [[30, n]] as [number, number][] });
-    return { mode, window: [iso(from), iso(end)], minutes, breakdowns: { vendor: {}, outcome: {}, messageClass: {}, family: {} }, list: [], coverage: [], status: { serverNow: '', newestHealthEvent: null, dataAgeMs: null, vendors: [] } };
+    return { mode, window: [iso(from), iso(end)], minutes, breakdowns: { vendor: {}, messageClass: {}, family: {} }, list: [], coverage: [], status: { serverNow: '', newestHealthEvent: null, dataAgeMs: null, vendors: [] } };
   };
   const s = new ViewState();
   s.apply(mk('full', E, 1), 1);

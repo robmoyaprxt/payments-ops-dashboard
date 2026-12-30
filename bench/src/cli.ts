@@ -208,9 +208,16 @@ async function rollupcheck() {
     rec(`Page counts per minute and outcome class equal: ${view.name}`, norm(a.minutes.map((x) => [x.m, x.c])) === norm(b.minutes.map((x) => [x.m, x.c])), `${a.minutes.length} minutes`);
     rec(`Page histograms per minute equal, bucket by bucket: ${view.name}`, norm(a.minutes.map((x) => [x.m, x.h])) === norm(b.minutes.map((x) => [x.m, x.h])), `${a.minutes.length} minutes`);
     rec(`Family breakdown from the rollup equals the events: ${view.name}`, norm(a.breakdowns.family) === norm(b.breakdowns.family), `${Object.keys(a.breakdowns.family).length} families`);
-    const rest = (x: typeof a.breakdowns) => norm({ vendor: x.vendor, outcome: x.outcome, messageClass: x.messageClass, tenant: x.tenant });
-    rec(`Vendor, outcome, message-class and tenant breakdowns from the rollup equal the events: ${view.name}`, rest(a.breakdowns) === rest(b.breakdowns), rest(a.breakdowns) === rest(b.breakdowns) ? 'equal' : `${rest(a.breakdowns).slice(0, 200)} vs ${rest(b.breakdowns).slice(0, 200)}`);
+    const rest = (x: typeof a.breakdowns) => norm({ vendor: x.vendor, messageClass: x.messageClass, tenant: x.tenant });
+    rec(`Vendor, message-class and tenant breakdowns from the rollup equal the events: ${view.name}`, rest(a.breakdowns) === rest(b.breakdowns), rest(a.breakdowns) === rest(b.breakdowns) ? 'equal' : `${rest(a.breakdowns).slice(0, 200)} vs ${rest(b.breakdowns).slice(0, 200)}`);
     rec(`Rollup breakdowns exclude network messages: ${view.name}`, a.breakdowns.messageClass.network === undefined, a.breakdowns.messageClass.network ? JSON.stringify(a.breakdowns.messageClass.network) : 'no network row');
+
+    // The "last 5 min" breakdowns of a poll, with the latency histograms per vendor and per tenant, over a finished 5-minute window.
+    const end = Math.floor((Date.now() - 10000) / 60000) * 60000, pollWin: [string, string] = [new Date(end - 300000).toISOString(), new Date(end).toISOString()];
+    const [pr5, pe5] = await Promise.all([runPage(api, view, { mode: 'poll', win: pollWin }), runPage(api, view, { mode: 'poll', win: pollWin, fromEvents: true })]);
+    rec(`Poll breakdowns and latency histograms per vendor and tenant from the rollup equal the events: ${view.name}`,
+      norm(pr5.response!.breakdowns) === norm(pe5.response!.breakdowns) && !!pr5.response!.breakdowns.latency,
+      `${Object.keys(pr5.response!.breakdowns.latency?.vendor ?? {}).length} vendors, ${Object.keys(pr5.response!.breakdowns.latency?.tenant ?? {}).length} tenants`);
 
     // Whole-window percentiles: merged rollup histograms against the exact percentile_cont of the events.
     const where = [view.tenant && 'tenant_id = $3', view.vendor && `vendor_id = $${view.tenant ? 4 : 3}`].filter(Boolean).join(' AND ');

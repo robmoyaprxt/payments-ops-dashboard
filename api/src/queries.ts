@@ -2,7 +2,7 @@ import type pg from 'pg';
 import { gzipSync } from 'node:zlib';
 import { scoped, type View } from './scope.ts';
 import { BUCKETS, MAX_MS, percentileFromHistogram } from '../../contract/src/histogram.ts';
-import type { Breakdowns, MinuteData, Mode, PageResponse, Window } from '../../contract/src/page.ts';
+import type { Breakdowns, MinuteData, Mode, OutcomeCounts, PageResponse, Window } from '../../contract/src/page.ts';
 import { deriveStatus, type StatusRows } from './status.ts';
 
 export type { Mode, Window, PageResponse, MinuteData, Breakdowns };
@@ -39,9 +39,10 @@ export function rollupEligible(view: View): boolean {
   return view.family === undefined && view.minLatency === undefined && view.outcomeClass === undefined;
 }
 
-export type QName = 'q1' | 'q2' | 'q3' | 'q3f' | 'q4' | 'q5';
+export type QName = 'q1' | 'q2' | 'q3' | 'q3f' | 'q3l' | 'q4' | 'q5';
 // fromEvents: read the events even when a rollup could serve the view. The checks use it to compare the two (rollupcheck).
-export function statements(view: View, win: Window, opts: { fromEvents?: boolean } = {}): Partial<Record<QName, Stmt[]>> {
+// poll: also return the latency histograms per vendor and per tenant of the window (the "last 5 min" p95 of the breakdowns).
+export function statements(view: View, win: Window, opts: { fromEvents?: boolean; poll?: boolean } = {}): Partial<Record<QName, Stmt[]>> {
   const f = filters(view, 3);
   const w = `event_time >= $1 AND event_time < $2`;
   const base = [...win, ...f.values];
@@ -73,27 +74,27 @@ export function statements(view: View, win: Window, opts: { fromEvents?: boolean
                   GROUP BY 1, 2 ORDER BY 1, 2`, values: base };
   }
 
-  // Q3: breakdowns by vendor, outcome class, family, message class, and by tenant for platform operators
-  const tenantSet = view.scope === 'platform' && !view.tenant ? ', (tenant_id)' : '';
-  const tcol = tenantSet ? 'tenant_id' : 'NULL::text AS tenant_id';
-  // One grouped scan that can run in parallel. The API rolls the groups up into the breakdowns by vendor, outcome
-  // class, family, message class and (platform scope only) tenant. GROUPING SETS cannot aggregate in parallel and
-  // took 4 s on the events in the phase 2 measurement (D-07).
-  const gcols = tenantSet ? 'tenant_id, vendor_id, family, message_class, outcome_class' : 'vendor_id, family, message_class, outcome_class';
-  const q3grouped: Stmt = { text: `SELECT ${gcols}, count(*)::int AS n FROM txn_event
-                 WHERE ${w} AND message_class <> 'network'${f.sql} GROUP BY ${gcols}`, values: base };
+  // Q3: one grouped scan, rolled up in the API into the breakdowns by vendor, family, message class and (platform scope without a
+  // tenant filter) tenant. GROUPING SETS cannot aggregate in parallel and took 4 s on the events in the phase 2 measurement (D-07).
+  const operator = view.scope === 'platform' && !view.tenant;
+  const tcol = operator ? 'tenant_id, ' : '';
   const q3: Stmt = useRollup
-    ? { text: `SELECT vendor_id, outcome_class, NULL::text AS family, message_class, ${tcol}, sum(n)::int AS n_all,
-                      sum(n) FILTER (WHERE message_class IN ('authorization','financial'))::int AS n_af
-                 FROM ${cntTable} WHERE minute >= $1 AND minute < $2 AND message_class <> 'network'${f.sql}
-                GROUP BY GROUPING SETS ((vendor_id), (outcome_class), (message_class)${tenantSet})`, values: base }
-    : q3grouped;
-  // Family breakdown from the family rollup (authorization and financial only). Views that read the events take it
-  // from Q3's grouped scan instead.
+    ? { text: `SELECT ${tcol}vendor_id, message_class, outcome_class, sum(n)::int AS n FROM ${cntTable}
+               WHERE minute >= $1 AND minute < $2 AND message_class <> 'network'${f.sql}
+               GROUP BY ${tcol}vendor_id, message_class, outcome_class`, values: base }
+    : { text: `SELECT ${tcol}vendor_id, family, message_class, outcome_class, count(*)::int AS n FROM txn_event
+               WHERE ${w} AND message_class <> 'network'${f.sql} GROUP BY ${tcol}vendor_id, family, message_class, outcome_class`, values: base };
+  // The family breakdown of a rollup view comes from the family rollup (authorization and financial only).
   const q3f: Stmt | undefined = useRollup
     ? { text: `SELECT family, outcome_class, sum(n)::int AS n FROM txn_rollup_fam_1m
                 WHERE minute >= $1 AND minute < $2${f.sql} GROUP BY 1, 2`, values: base }
     : undefined;
+  // Latency per vendor and per tenant over the window: summed rollup histograms, or buckets counted from the events.
+  const q3l: Stmt | undefined = !opts.poll ? undefined : useRollup
+    ? { text: `SELECT ${tcol}vendor_id, ARRAY[${Array.from({ length: BUCKETS + 2 }, (_, i) => `sum(h${i})`).join(', ')}]::bigint[] AS hist FROM ${latTable}
+               WHERE minute >= $1 AND minute < $2 AND ${AF}${f.sql} GROUP BY ${tcol}vendor_id`, values: base }
+    : { text: `SELECT ${tcol}vendor_id, width_bucket(ln(greatest(latency_ms, 1)::float8), 0, ln(${MAX_MS}::float8), ${BUCKETS}) AS b, count(*)::int AS n
+               FROM txn_event WHERE ${w} AND ${AF} AND latency_ms IS NOT NULL${f.sql} GROUP BY ${tcol}vendor_id, b`, values: base };
 
   // Q4: first page of the transaction list, newest first, 100 rows (keyset paging for later pages)
   const q4: Stmt = { text: `SELECT event_id, event_time, tenant_id, vendor_id, mti, family, outcome_code, outcome_class,
@@ -115,7 +116,7 @@ export function statements(view: View, win: Window, opts: { fromEvents?: boolean
                  FROM instance_health WHERE sent_at >= now() - interval '10 minutes'
                 ORDER BY instance_id, kafka_partition, sent_at DESC`, values: [] });
   }
-  return { q1: [q1], q2: [q2], q3: [q3], ...(q3f ? { q3f: [q3f] } : {}), q4: [q4], q5 };
+  return { q1: [q1], q2: [q2], q3: [q3], ...(q3f ? { q3f: [q3f] } : {}), ...(q3l ? { q3l: [q3l] } : {}), q4: [q4], q5 };
 }
 
 // Merges the rollup's histograms (they add up, percentiles do not) and reads p50, p95 and p99 with the shared function.
@@ -142,32 +143,31 @@ export interface PageTiming {
 const iso = (d: unknown) => (d instanceof Date ? d.toISOString() : String(d));
 type Row = Record<string, any>;
 
-function buildBreakdowns(view: View, useRollup: boolean, q3: Row[], q3f: Row[] | undefined): Breakdowns {
-  const b: Breakdowns = { vendor: {}, outcome: {}, messageClass: {}, family: {} };
+function buildBreakdowns(view: View, useRollup: boolean, q3: Row[], q3f: Row[] | undefined, q3l: Row[] | undefined): Breakdowns {
+  const b: Breakdowns = { vendor: {}, family: {}, messageClass: {} };
   const operator = view.scope === 'platform' && !view.tenant;
   if (operator) b.tenant = {};
-  const add = (m: Record<string, { all: number; af: number }>, k: string, all: number, af: number) => {
-    const e = (m[k] ??= { all: 0, af: 0 }); e.all += all; e.af += af;
-  };
+  const bump = (m: Record<string, OutcomeCounts>, key: string, outcome: string, n: number) => { const e = (m[key] ??= {}); e[outcome] = (e[outcome] ?? 0) + n; };
   const isAF = (c: string) => c === 'authorization' || c === 'financial';
-  if (useRollup) {
-    // Grouping sets: exactly one of the grouped columns is set in each row.
-    for (const r of q3) {
-      if (r.vendor_id != null) add(b.vendor, r.vendor_id, r.n_all, r.n_af);
-      else if (r.outcome_class != null) add(b.outcome, r.outcome_class, r.n_all, r.n_af);
-      else if (r.message_class != null) add(b.messageClass, r.message_class, r.n_all, r.n_af);
-      else if (r.tenant_id != null && b.tenant) add(b.tenant, r.tenant_id, r.n_all, r.n_af);
-    }
-    for (const r of q3f ?? []) (b.family[r.family] ??= {})[r.outcome_class] = ((b.family[r.family] ??= {})[r.outcome_class] ?? 0) + r.n;
-  } else {
-    for (const r of q3) {
-      const af = isAF(r.message_class) ? r.n : 0;
-      add(b.vendor, r.vendor_id, r.n, af);
-      add(b.outcome, r.outcome_class, r.n, af);
-      add(b.messageClass, r.message_class, r.n, af);
-      if (b.tenant) add(b.tenant, r.tenant_id ?? '~none', r.n, af);
-      if (af) { const f = (b.family[r.family ?? '~none'] ??= {}); f[r.outcome_class] = (f[r.outcome_class] ?? 0) + r.n; }
-    }
+  for (const r of q3) {
+    const af = isAF(r.message_class);
+    const mc = (b.messageClass[r.message_class] ??= { all: 0, af: 0 });
+    mc.all += r.n; if (af) mc.af += r.n;
+    if (!af) continue;   // rates and rows count authorization and financial requests only (R-DATA-10)
+    bump(b.vendor, r.vendor_id, r.outcome_class, r.n);
+    if (b.tenant) bump(b.tenant, r.tenant_id ?? '~none', r.outcome_class, r.n);
+    if (!useRollup) bump(b.family, r.family ?? '~none', r.outcome_class, r.n);
+  }
+  for (const r of q3f ?? []) bump(b.family, r.family, r.outcome_class, r.n);
+  if (q3l) {
+    const vh: Record<string, number[]> = {}, th: Record<string, number[]> = {};
+    const add = (m: Record<string, number[]>, k: string, row: Row) => {
+      const h = (m[k] ??= new Array(BUCKETS + 2).fill(0));
+      if (row.hist) (row.hist as (string | number)[]).forEach((v, i) => { h[i] += Number(v); }); else h[row.b] += row.n;
+    };
+    for (const r of q3l) { add(vh, r.vendor_id, r); if (operator) add(th, r.tenant_id ?? '~none', r); }
+    const sparse = (m: Record<string, number[]>) => Object.fromEntries(Object.entries(m).map(([k, h]) => [k, h.flatMap((n, i): [number, number][] => (n ? [[i, n]] : []))]));
+    b.latency = { vendor: sparse(vh), ...(operator ? { tenant: sparse(th) } : {}) };
   }
   return b;
 }
@@ -184,7 +184,7 @@ function buildResponse(view: View, mode: Mode, win: Window, res: Partial<Record<
   return {
     mode, window: win,
     minutes: [...minutes.values()].sort((a, b) => (a.m < b.m ? -1 : 1)),
-    breakdowns: buildBreakdowns(view, useRollup, res.q3?.[0] ?? [], res.q3f?.[0]),
+    breakdowns: buildBreakdowns(view, useRollup, res.q3?.[0] ?? [], res.q3f?.[0], res.q3l?.[0]),
     list: res.q4?.[0] ?? [],
     coverage: (q5[2] ?? []).map((r) => ({ m: iso(r.minute), he: Number(r.health_events), d: !!r.had_drops })),
     status: deriveStatus({ vendors: q5[0] ?? [], dataAge: q5[1]?.[0], instances: q5[3] } as StatusRows, view.scope === 'platform'),
@@ -201,7 +201,7 @@ export interface RunOptions {
 // The queries run in parallel, each on its own connection, as the API runs them; then the response is built.
 export async function runPage(pool: pg.Pool, view: View, o: RunOptions = {}): Promise<PageTiming> {
   const mode = o.mode ?? 'full', win = o.win ?? windowNow(new Date(), mode);
-  const st = statements(view, win, { fromEvents: o.fromEvents });
+  const st = statements(view, win, { fromEvents: o.fromEvents, poll: mode === 'poll' });
   const out: PageTiming = { total: 0, parts: {}, rows: {} };
   const res: Partial<Record<QName, Row[][]>> = {};
   const t0 = performance.now();

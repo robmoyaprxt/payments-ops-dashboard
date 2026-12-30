@@ -9,7 +9,7 @@ const iso = (t: number) => new Date(t).toISOString();
 const status = { serverNow: iso(END), newestHealthEvent: null, dataAgeMs: null, vendors: [] };
 function load(minutes: { t: number; c: Record<string, number>; h: [number, number][] }[], cov: { t: number; he: number; d?: boolean }[]) {
   const vs = new ViewState();
-  const r: PageResponse = { mode: 'full', window: [iso(END - 24 * 3600e3), iso(END)], breakdowns: { vendor: {}, outcome: {}, messageClass: {}, family: {} }, list: [], status,
+  const r: PageResponse = { mode: 'full', window: [iso(END - 24 * 3600e3), iso(END)], breakdowns: { vendor: {}, messageClass: {}, family: {} }, list: [], status,
     minutes: minutes.map((m) => ({ m: iso(m.t), c: m.c, h: m.h })), coverage: cov.map((c) => ({ m: iso(c.t), he: c.he, d: c.d ?? false })) };
   vs.apply(r, 1);
   return vs;
@@ -39,7 +39,7 @@ test('figures use the two denominators of R-VIEW-04 and show unmapped separately
 
 test('the bucket that holds the current minute is in progress, and is not judged partial while its first health events arrive', () => {
   const vs = load([{ t: END - 60000, c: { approved: 9 }, h: [] }, { t: END, c: { approved: 2 }, h: [] }], [{ t: END - 60000, he: 12 }]);
-  vs.apply({ mode: 'poll', window: [iso(END - 240000), iso(END + 60000)], breakdowns: { vendor: {}, outcome: {}, messageClass: {}, family: {} }, list: [], status,
+  vs.apply({ mode: 'poll', window: [iso(END - 240000), iso(END + 60000)], breakdowns: { vendor: {}, messageClass: {}, family: {} }, list: [], status,
     minutes: [{ m: iso(END), c: { approved: 2 }, h: [] }], coverage: [] }, 2);
   const s = buildSeries(vs, 1, 3, END + 4000);   // 4 s into the current minute, no health event yet
   assert.deepEqual(s.map((b) => b.inProgress), [false, false, true]);
