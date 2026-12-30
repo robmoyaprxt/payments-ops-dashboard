@@ -188,3 +188,26 @@ entries, first logged as about 19:15 and 19:25, are now about 19:06 and 19:07.
 | Extra charts and the vendor-silent button moved to future work. The disconnected and unknown statuses are checked by an automated test in task 4 | tasks.md, design.md section 6, R-VIEW-08, requirements section 4 |
 | Cut order: the vendor-slowdown button first, then the "24 h" breakdown figures; never the six tests | tasks.md, design.md section 6 |
 | Roberto's phase 3 hands-on time recorded: about 14 minutes (said 10 first, corrected) | Time section |
+
+## Phase 4: build, tasks 1 to 5 (Kiro CLI, Claude Sonnet 5.5, from 19:12)
+
+Tasks 1 to 5 were built in one run, one commit each, every "done when" check run before the next task. Stopped after task 5, when
+live traffic reached the screen. Test results are in the commit messages and the task notes below; the README comes in phase 6.
+
+| Time | Task | What happened | Taken by |
+|---|---|---|---|
+| 19:12 | Cleanup | tasks.md shortened to 10 tasks, vendor-silent button and extra charts moved to future work, phase 3 times corrected (commit 095ef2b) | Kiro, as Roberto asked |
+| ~19:35 | 1 Stack | Own PostgreSQL 17 (55433) and Kafka (59092), localhost only, own volume; passwords generated into an ignored `.env`; versions pinned; seed scripts moved from `bench/sql` to `db/seed`. Smoke message through the Confluent client passed (edcf955) | Kiro |
+| ~19:45 | 2 Capture | Contract, capture module, simulator. 11 unit tests. About 153 events a second on the topic, keys per D-02, a health event every 5.0 s, 0 drops. Loop delay p99 1.30 ms capture off against 1.5 to 1.7 ms on; decision lateness p99 1.5 against 1.6 ms (fdf7e5b) | Kiro |
+| ~19:55 | 3 Ingest | Batches of about 1 s, three rollups in the same statement, offsets after the commit. `rollupcheck` 34/34 and `checks` 30/30 on live data. A restart and a SIGKILL of ingest during traffic: 60,290 events on the topic, 60,290 in the database (3c81e0c) | Kiro |
+| ~20:10 | 4 API | `GET /page`, tenant from the session, 403 and a log line for another tenant, derived data age and vendor status, 7 API tests against the live database. Queries, scope and response types moved out of `bench/` (606560a) | Kiro |
+| ~20:35 | 5 Console | Next.js page with role switcher, key figures, volume and latency charts with a coverage strip, vendor status and data age always visible, polling per D-03. Checked with headless Chrome in both roles; the volume figure changed with every poll, largest gap 2.3 s | Kiro |
+
+### Mistakes and fixes during the build
+
+| What | Effect | Fix |
+|---|---|---|
+| I ran `deltacheck` against the benchmark database while checking that moved code still worked. It writes rows and health events. Roberto had said not to touch that database | 1,650 rows (150 of them late events) and 36 health rows added to `ops-bench-db` before I stopped it. Its rollups were updated in the same transactions, so `checks` (30/30) and `rollupcheck` (34/34) still pass. The phase 2 results in `docs/measurements.md` are unchanged but the database no longer holds exactly the seed | Commands that write (`soak`, `deltacheck`, `partcheck`, `page`, `serial`, `plans`) now refuse to run unless `BENCH_DB_PORT` is set. The checks that only read keep their default |
+| The first page-level rollup checks on live data compared two reads one after the other while ingest was writing the current minute (99,416 against 99,417) | 4 false failures | The comparison windows now end at the last minute finished 10 s ago |
+| A malformed session cookie in the console's proxy fell back to the platform role | A bad cookie widened access | An invalid cookie now gets 401. Only a missing cookie opens as platform operator, for the demo |
+| Coverage for tenants was judged on the partition the tenant id hashes to, but the prototype's health events all land on one partition | Tenants would have seen wrong coverage | Coverage and data age are judged on all health events for tenants too (the prototype note of R-VIEW-09). This changes the tenant page's coverage query from phase 2, so tenant first-load times need measuring again in test 4 |

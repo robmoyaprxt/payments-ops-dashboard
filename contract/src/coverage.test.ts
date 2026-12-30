@@ -26,3 +26,10 @@ test('for the current minute only the health events due so far are required', ()
   assert.equal(at(30, 4), 'partial');
   assert.equal(at(59, 9), 'complete');    // 11 due, requires 9
 });
+
+test('in the first 5 s of the current minute nothing is due yet, so it is not marked partial', () => {
+  const at = (s: number, he: number, drops = false) => minuteState({ he, drops, hasEvents: true, minuteStartMs: MIN, nowMs: MIN + s * 1000 });
+  assert.equal(at(2, 0), 'complete');
+  assert.equal(at(2, 0, true), 'partial');
+  assert.equal(at(6, 0), 'partial');   // one was due and none arrived
+});

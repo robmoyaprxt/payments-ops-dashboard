@@ -19,3 +19,12 @@ COPY ingest ingest
 COPY api api
 COPY simulator simulator
 COPY scripts scripts
+
+# The console: a Next.js build. Telemetry is switched off: no configuration names an external destination (R-SEC-05).
+FROM base AS console
+ENV NEXT_TELEMETRY_DISABLED=1
+COPY contract contract
+COPY console console
+WORKDIR /app/console
+RUN npx next build
+ENV NODE_ENV=production

@@ -87,7 +87,7 @@ harness and the product run the same SQL and the same merge rule. The bench chec
     - An automated test checks the vendor status (the vendor-silent button is future work): heartbeats stop for 3 intervals while health events keep arriving gives **disconnected**; the same with the partition's health events missing gives **unknown**; fresh heartbeats give connected.
   - Depends on: 3.
 
-- [ ] 5. Console page with live traffic (milestone: live traffic on the screen)
+- [x] 5. Console page with live traffic (milestone: live traffic on the screen)
   - **Page:** a Next.js page with a role switcher. Clean and easy to read: key figures at the top (volume, approval rate, failure rate, p50/p95/p99), volume and latency charts below, vendor status and data age always visible.
   - **Polling (D-03):** a full load on open; a poll of the last 5 minutes every 2 s ±10%, timed from the start of each request, skipping a tick while busy and pausing while the tab is hidden; background reloads, the first at a random point in the first 60 s and then every 60 s ±10%; responses merged with the moved `ViewState`.
   - **Shown:** volume per minute by outcome class, approval and failure rates with both definitions, percentiles, data age, minute coverage (zero only in complete minutes) and vendor status.

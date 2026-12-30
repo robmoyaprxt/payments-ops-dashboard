@@ -61,6 +61,22 @@ services:
     environment: { KAFKA_BROKERS: "kafka:9092" }
     command: ["node", "scripts/kafka-smoke.ts"]
 
+  # The console: a Next.js page. Its backend route passes the chosen role to the query API as the session (A-03).
+  console:
+    build: { context: ., target: console }
+    depends_on: { api: { condition: service_healthy } }
+    restart: unless-stopped
+    ports: ["127.0.0.1:3100:3000"]
+    environment:
+      API_URL: http://api:4000
+      NEXT_TELEMETRY_DISABLED: "1"
+    command: ["npx", "next", "start", "-H", "0.0.0.0", "-p", "3000"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
   # The query API, as the API role: read only, row-level security, 5 s statement timeout. Stands in for the existing backend
   # service that would host it (A-15). The session is a stub (A-03), so the port is bound to localhost.
   api:

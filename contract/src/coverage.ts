@@ -10,7 +10,8 @@ export function minuteState(o: { he: number; drops: boolean; hasEvents: boolean;
   const elapsed = o.nowMs - o.minuteStartMs;
   const due = elapsed >= 60000 ? HEALTH_EXPECTED_PER_MINUTE : Math.floor(Math.max(0, elapsed) / 5000);
   const required = elapsed >= 60000 ? HEALTH_REQUIRED_PER_MINUTE : Math.floor((due * HEALTH_REQUIRED_PER_MINUTE) / HEALTH_EXPECTED_PER_MINUTE);
-  if (o.he >= required && o.he > 0 && !o.drops) return 'complete';
+  // In the first 5 s of the current minute no health event is due yet, so the minute is not yet judged incomplete.
+  if (!o.drops && (due === 0 || (o.he >= required && o.he > 0))) return 'complete';
   if (o.he > 0 || o.hasEvents) return 'partial';
   return 'no_data';
 }

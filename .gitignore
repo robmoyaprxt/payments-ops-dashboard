@@ -1,3 +1,4 @@
+*.tsbuildinfo
 .env
 bench/.env
 bench/node_modules/

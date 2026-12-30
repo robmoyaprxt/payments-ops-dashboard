@@ -36,7 +36,7 @@ export class ViewState {
     }
     // Transaction list: the response is authoritative for the accepted minutes it covers. A response with 100 rows
     // covers only back to its oldest row; one with fewer covers its whole window.
-    const listFrom = r.list.length >= 100 ? new Date(r.list[r.list.length - 1].event_time).getTime() : Date.parse(from);
+    const listFrom = r.list.length >= 100 ? new Date(String(r.list[r.list.length - 1].event_time)).getTime() : Date.parse(from);
     const minuteOf = (row: Record<string, any>) => new Date(Math.floor(new Date(row.event_time).getTime() / 60e3) * 60e3).toISOString();
     const covered = (row: Record<string, any>) => new Date(row.event_time).getTime() >= listFrom && accepted.has(minuteOf(row));
     this.list = [...this.list.filter((x) => !covered(x.row)), ...r.list.filter(covered).map((row) => ({ seq, row }))]
