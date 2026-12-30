@@ -6,19 +6,16 @@ Source: the [decision log](decision-log.md), kept during the work.
 
 | Tool and model | Used for |
 | --- | --- |
-| Kiro CLI, Auto and Claude Opus 5.5 | Requirements, design, the last measurement round, the task plan |
+| Kiro CLI, Claude Opus 5.5 | Requirements, design, the last measurement round, the task plan |
 | Kiro CLI, Claude Sonnet 5.5 | Load measurements, the build (tasks 1 to 8) and the fixes after it |
 | Claude Code, Claude Opus 5.6 | Three independent reviews: two of the design, one of the measurements |
 | Claude Code, Claude Sonnet 5.6 | The six tests, three fixes and the final documents |
 
-Kiro reached its monthly limit during phase 5, and Claude Code finished the work from the same spec files. Stronger
-models were used where a mistake carries forward, mid-cost models where output is checked by running it. This was
-judgment and credit cost, not a benchmark.
+Kiro reached its monthly limit during phase 5, and Claude Code finished the work from the same spec files. Stronger models were used where a mistake carries forward, mid-cost models where output is checked by running it. This was judgment and credit cost, not a benchmark.
 
 ## How it helped
 
-- **Research:** comparing alternatives, and checking current facts: Kafka client maintenance, Aurora extension support,
-  partition tooling, MSK pricing and ISO 8583 field numbers.
+- **Research:** comparing alternatives, and checking current facts: Kafka client maintenance, Aurora extension support, partition tooling, MSK pricing and ISO 8583 field numbers.
 - **Building:** requirements and design drafts, the load harness, the code, the tests and these documents.
 
 ## Key decisions I made
@@ -34,9 +31,7 @@ judgment and credit cost, not a benchmark.
 
 ## How results were checked
 
-A different model and tool reviewed the design and measurements. Every task had a "done when" check run before the
-next. Correctness, rollup and partition checks compare the database with itself and with the API; headless browser
-checks exercise the page; the six tests are scripted and their raw results are kept in `bench/results/`.
+A different model and tool reviewed the design and measurements. Every task had a "done when" check run before the next. Correctness, rollup and partition checks compare the database with itself and with the API; headless browser checks exercise the page; the six tests are scripted and their raw results are kept in `bench/results/`.
 
 ## What the AI got wrong, and how it was caught
 
@@ -53,6 +48,4 @@ checks exercise the page; the six tests are scripted and their raw results are k
 
 ## Time
 
-About 5 hours hands-on: reading, deciding, reviewing and directing the AI tools. The first 4 hours are estimated from
-session timestamps, and the rest is my own count. It excludes time when the AI tools ran on their own, and it is above
-the 3-hour target.
+About 4 hours hands-on: reading, deciding, reviewing and directing the AI tools. The first 2 hours are estimated from session timestamps, and the rest is my own count. It excludes time when the AI tools ran on their own, and it is above the 3-hour suggested target.

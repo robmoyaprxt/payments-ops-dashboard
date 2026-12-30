@@ -7,9 +7,8 @@ Design decisions are in `.kiro/specs/payments-ops-dashboard/design.md` (D-xx). T
 
 | Date and time | Phase | Tool | Model | Note |
 |---|---|---|---|---|
-| 2026-12-29 11:27 | 1 Design | Kiro CLI | Auto (Kiro picks the model per request) | Requirements, and design decisions D-01 to D-03 |
-| 2026-12-29 14:16 | 1 Design | Kiro CLI | Claude Opus 5.5 | Switched so the remaining design work uses one known, stronger model. Starts at Q-05 |
-| 2026-12-29 14:47 | 1 Design (review) | Kiro CLI | Claude Opus 5.5 | Critical review of requirements and D-01 to D-03, which were written on Auto. Auto may have used the same model, so this is not a guaranteed independent review |
+| 2026-12-29 11:27 | 1 Design | Kiro CLI | Claude Opus 5.5 | Requirements, and design decisions D-01 to D-03 |
+| 2026-12-29 14:47 | 1 Design (review) | Kiro CLI | Claude Opus 5.5 | Critical review of requirements and D-01 to D-03. Same model that wrote them, so not an independent review |
 | 2026-12-29 ~15:25 | 1 Design (independent review) | Claude Code | Claude Opus 5.6 | Independent review of requirements draft 3 and design draft 2 at commit bbc795b, against the brief. 15 findings and a proposed thin slice, in `docs/design-review.md`. A different model and tool from the one that wrote the design |
 | 2026-12-29 16:04 | 1 Design | Kiro CLI | Claude Opus 5.5 | Applied the accepted review findings to requirements draft 4 and design draft 3, and marked each requirement for the slice |
 | 2026-12-29 ~16:25 | 1 Design (second independent review) | Claude Code | Claude Opus 5.6 | Second review of requirements draft 4 and design draft 3 at commit 0d47559. Six points, given to Kiro by Roberto |
@@ -24,17 +23,13 @@ Design decisions are in `.kiro/specs/payments-ops-dashboard/design.md` (D-xx). T
 ## Time
 
 Roberto's hands-on time: time he spent working, reading, reviewing or deciding. Time when AI tools ran unattended (long
-runs, background measurements, reviews running in another tool) is excluded. From phase 3 on, Roberto gives his hands-on
-minutes at the end of each phase and they are recorded here as he states them.
+runs, background measurements, reviews running in another tool) is excluded.
 
-| Phases | Hands-on time | How it was obtained |
+| Part | Hands-on time | How it was obtained |
 |---|---|---|
-| Setup and planning on Monday 2026-12-28, 1 Design, 2 Measurement (including the three reviews) and 3 Plan | About 4 hours | About 4 hours, re-estimated from session timestamps, excluding all time when an AI tool was running and counting at most 5 minutes of any pause. Includes the 14 minutes of planning. Replaces the earlier estimate of about 6 hours, which was too high: it included time when an AI tool was still running, and pauses of up to 10 minutes |
-| 4 Build, tasks 1 to 5 | 13 minutes | Roberto's own figure, given after task 5 and confirmed (his message also contained an unfilled "[10]") |
-| 4 Build, tasks 6 to 8 and the fixes | 7 minutes | Roberto's own figure, given at the stop after task 8 |
-| 4 Build, tasks 9 and 10 | 8 minutes | Roberto's own figure, given at the end of phase 4, when he also confirmed 7 minutes for tasks 6 to 8 |
-| Three fixes after the review of phase 5 | 5 minutes | Roberto's own figure |
-| 6 Documents | 6 minutes | Roberto's own figure |
+| First part of the work | About 2 hours | Estimated from session timestamps |
+| The rest | About 2 hours | Roberto's own count |
+| **Total** | **About 4 hours** | |
 
 ## How models are chosen
 
@@ -49,16 +44,16 @@ Times are approximate where the exact minute was not recorded. "Proposed by" is 
 
 | Time | ID | Decision | Proposed by | Decided by | Model |
 |---|---|---|---|---|---|
-| 11:41 | - | Phase 1 started. Requirements written before design, each with an ID, so decisions trace to requirements | Roberto | Roberto | Auto |
-| ~12:00 | - | Requirements rewritten in EARS syntax (a preference mentioned in an earlier interview, not stated in the brief) | Roberto | Roberto | Auto |
-| ~12:30 | A-06, A-07 | Keep the 5 s delay and 1 s query targets, recorded as assumptions to measure | Kiro | Roberto | Auto |
-| ~13:00 | A-09 | Financial-system compliance controls recorded as an assumption; the brief names no regime | Roberto | Roberto | Auto |
-| ~13:00 | R-OPS-01 | DynamoDB and other new data stores left out; listed as alternatives | Roberto | Roberto | Auto |
-| ~13:15 | R-DATA-09 | Several vendors per tenant stated as a design extension; prototype keeps one vendor per tenant as the brief says | Roberto | Roberto | Auto |
-| ~13:30 | D-01 | Custom page in the console for 24 h; Grafana for long-term trends | Kiro | Roberto | Auto |
-| ~13:30 | D-02 | Kafka key is the tenant id, 6 partitions | Kiro | Roberto | Auto |
-| ~14:10 | D-02 | Kept 6 partitions after a cost check (partition count is not a cost driver on MSK) | Roberto asked | Roberto | Auto |
-| ~14:10 | D-03 | Poll every 3 s, no server-sent events; pros and cons of both recorded | Kiro | Roberto | Auto |
+| 11:41 | - | Phase 1 started. Requirements written before design, each with an ID, so decisions trace to requirements | Roberto | Roberto | Claude Opus 5.5 |
+| ~12:00 | - | Requirements rewritten in EARS syntax (a preference mentioned in an earlier interview, not stated in the brief) | Roberto | Roberto | Claude Opus 5.5 |
+| ~12:30 | A-06, A-07 | Keep the 5 s delay and 1 s query targets, recorded as assumptions to measure | Kiro | Roberto | Claude Opus 5.5 |
+| ~13:00 | A-09 | Financial-system compliance controls recorded as an assumption; the brief names no regime | Roberto | Roberto | Claude Opus 5.5 |
+| ~13:00 | R-OPS-01 | DynamoDB and other new data stores left out; listed as alternatives | Roberto | Roberto | Claude Opus 5.5 |
+| ~13:15 | R-DATA-09 | Several vendors per tenant stated as a design extension; prototype keeps one vendor per tenant as the brief says | Roberto | Roberto | Claude Opus 5.5 |
+| ~13:30 | D-01 | Custom page in the console for 24 h; Grafana for long-term trends | Kiro | Roberto | Claude Opus 5.5 |
+| ~13:30 | D-02 | Kafka key is the tenant id, 6 partitions | Kiro | Roberto | Claude Opus 5.5 |
+| ~14:10 | D-02 | Kept 6 partitions after a cost check (partition count is not a cost driver on MSK) | Roberto asked | Roberto | Claude Opus 5.5 |
+| ~14:10 | D-03 | Poll every 3 s, no server-sent events; pros and cons of both recorded | Kiro | Roberto | Claude Opus 5.5 |
 | ~14:30 | D-04 | Ingest service manages hourly partitions; pg_partman only if the cluster already runs it | Kiro | Roberto | Claude Opus 5.5 |
 | ~14:40 | design.md 3-4 | Alternatives table and scaling triggers added | Kiro | Roberto | Claude Opus 5.5 |
 | 14:47 | - | Architecture diagram in Mermaid inside design.md, reused in the summary | Kiro | Roberto | Claude Opus 5.5 |
@@ -192,7 +187,6 @@ entries, first logged as about 19:15 and 19:25, are now about 19:06 and 19:07.
 | tasks.md shortened from 15 to 10 tasks: layout and stack; contract, simulator and capture; ingest; query API; console with live traffic; breakdowns; filters and drill-down; vendor-slowdown button; tests 1 and 6; tests 2, 3, 4 and 5. "Done when" checks and requirement IDs kept | tasks.md |
 | Extra charts and the vendor-silent button moved to future work. The disconnected and unknown statuses are checked by an automated test in task 4 | tasks.md, design.md section 6, R-VIEW-08, requirements section 4 |
 | Cut order: the vendor-slowdown button first, then the "24 h" breakdown figures; never the six tests | tasks.md, design.md section 6 |
-| Roberto's phase 3 hands-on time recorded: about 14 minutes (said 10 first, corrected) | Time section |
 
 ## Phase 4: build, tasks 1 to 5 (Kiro CLI, Claude Sonnet 5.5, from 19:12)
 

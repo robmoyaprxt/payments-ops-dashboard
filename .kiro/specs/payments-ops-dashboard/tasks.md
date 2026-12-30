@@ -122,7 +122,7 @@ harness and the product run the same SQL and the same merge rule. The bench chec
   - Measured in phase 4 (`scripts/demo-check.ts`): the banner shows 0.2 s after the click; the p95 of the vendor in the breakdown, which covers the last 5 minutes, doubled after 27.9 s, not 5 s. The p95 of a 5-minute window cannot move faster than the share of slow requests in it allows. The tenant gets 403 from the endpoint.
   - Depends on: 5 (and 2).
 
-- [ ] 9. Tests 1 and 6: Kafka stopped, 750 TPS burst (never cut)
+- [x] 9. Tests 1 and 6: Kafka stopped, 750 TPS burst (never cut)
   - Test 1: stop Kafka for 2 minutes during traffic, then restart it.
   - Test 6: run the simulator at 5 times the peak for 60 s, then return to normal.
   - _Requirements: R-AUTH-01, R-AUTH-02, R-AUTH-03, R-OPS-03, R-OPS-11, R-LOAD-02, R-VIEW-08, R-VIEW-09_
@@ -131,7 +131,7 @@ harness and the product run the same SQL and the same merge rule. The bench chec
     - Test 6: p99 authorization latency and event-loop delay (`monitorEventLoopDelay`) are within the R-AUTH-01 criterion of the capture-off baseline; drops, if any, are counted; lag returns to normal without manual action.
   - Depends on: 5 (and 3).
 
-- [ ] 10. Tests 2, 3, 4 and 5: isolation, replay, page time and load, card data (never cut)
+- [x] 10. Tests 2, 3, 4 and 5: isolation, replay, page time and load, card data (never cut)
   - Test 2: tenant A asking for tenant B through the API gets 403 and a log line, and a query without scope returns zero rows.
   - Test 3: replaying a consumed batch (offsets reset) changes no count in events or rollups.
   - Test 4: `npm run page:rollup`, `npm run soak:rollup` and `npm run soak:tenants` on 3 M rows, with the reload schedule of D-03 (first reload at a random point in the first 60 s, untested since phase 2), recording each query's time for first loads, and event-to-screen delay from marked events against A-06 (p95 at most 5 s). The targets are those of R-VIEW-07 and R-LOAD-04, unchanged.
