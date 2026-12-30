@@ -260,3 +260,12 @@ limits: `docs/measurements.md` section 14.
 | Misses | 50-tenant polls and reloads; card number in a numeric field. None loses data, breaks isolation or shows wrong totals, so none was fixed (Roberto's rule) | Claude Code, by Roberto's rule |
 | Console stopped during load runs | Stopped with the simulator so an open tab added no load, without telling Roberto first; he asked why the site was down | Claude Code |
 | Test script faults | Replay SQL error; card test hung for about 30 minutes before it was noticed (after Roberto asked) | Claude Code |
+
+### Three fixes after Roberto's review of phase 5 (Claude Code, Claude Sonnet 5.6, about 22:18 to 22:40)
+
+| Item | What changed | Decided by |
+|---|---|---|
+| Card numbers in numeric fields (d8f858c) | `amountMinor`: a whole number from 0 to 999,999,999,999; `latencyMs`: 0 to 600,000; null allowed. Capture rejects and counts, ingest applies the same limits, the value is never logged | Roberto |
+| Shared coverage (2ba1021) | Requests for the same window share one running coverage query, kept 2 s after it finishes; errors are not kept; no tenant data is shared. The single-viewer page timing turns sharing off (Claude Code's choice, so repeated runs do not flatter it) | Roberto |
+| Test hooks (77c432e) | `/test/` exists only with `TEST_HOOKS=1`; `scripts/phase5.ts` says so when they are off | Roberto |
+| Rerun | Card test, 10 views, 50 tenants, once each, with database CPU: every target met. Remaining limits in `docs/measurements.md` section 14 | Roberto |

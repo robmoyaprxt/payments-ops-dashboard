@@ -338,24 +338,24 @@ Run 2026-12-29, 21:05 to 22:06 US Central, by Claude Code (Claude Sonnet 5.6). T
 Product database (PostgreSQL 17, 4 CPUs, 3 GB, `shared_buffers` 768 MB), 3.0 M seeded events, on the same laptop as phase 2.
 Phase 2 used the benchmark database (4 CPUs, 6 GB, 1,536 MB), so the two are not a like-for-like comparison.
 
-| Test | Target | Result (phase 2 in brackets) | Met or missed |
-|---|---|---|---|
-| 1. Kafka stopped 2 min | Added authorization p99 within 1 ms of the run with Kafka up | 1.51 ms down, 1.54 ms up | Met |
-| 1. Kafka stopped 2 min | Drops counted; outage "no data", then "partial", never zero; vendors unknown | 9,373 dropped and counted; all 51,717 accepted events stored; as targeted | Met |
-| 2. Tenant isolation | 403 and a log line; no rows without a scope | As targeted; 0 rows on 7 tables | Met |
-| 3. Replay | No count changes | 94,312 messages read again, no row changed | Met |
-| 4. First load, tenant or vendor filters | p95 under 1 s | 0.47 to 0.77 s (0.17 to 0.56 s) | Met |
-| 4. Poll, one viewer | p95 under 250 ms | 28 to 44 ms (26 to 46 ms) | Met |
-| 4. 10 views polling | Poll p95 under 1 s, under 1% skipped | 66 ms, 0% (60 ms, 0%) | Met |
-| 4. 50 tenants polling | Poll p95 under 1 s, under 1% skipped | 2.18 s, 15.5% (1.5 s, 1.74%) | **Missed** |
-| 4. 50 tenants, reloads | No query at 5 s or more | 8 of 49, slowest reload 15.7 s (0, 2.7 s) | **Missed** |
-| 4. Event to screen (A-06) | p95 at most 5 s | p50 1.6 s, p95 2.7 s, max 3.0 s, 100 events (not measured) | Met |
-| 5. Card number in an extra or text field | Stripped or rejected before Kafka | Extra fields stripped; 5 text fields rejected | Met |
-| 5. Card number in a numeric field | Stripped or rejected before Kafka | Reached Kafka from `amountMinor` and `latencyMs` | **Missed** |
-| 6. 750 TPS for 60 s | Added p99 and loop-delay p99 within 1 ms of capture off | 1.24 against 1.18 ms; 1.22 against 1.18 ms; 0 drops | Met |
-| 6. 750 TPS for 60 s | Lag returns to normal without action | Lag 112 messages 2 s after (173 before) | Met |
+| Test | Target | First run (phase 2 in brackets) | First | After the fixes | After |
+| --- | --- | --- | --- | --- | --- |
+| 1. Kafka stopped 2 min | Added authorization p99 within 1 ms of the run with Kafka up | 1.51 ms down, 1.54 ms up | Met | not rerun |  |
+| 1. Kafka stopped 2 min | Drops counted; outage "no data", then "partial", never zero; vendors unknown | 9,373 dropped and counted; all 51,717 accepted events stored; as targeted | Met | not rerun |  |
+| 2. Tenant isolation | 403 and a log line; no rows without a scope | As targeted; 0 rows on 7 tables | Met | not rerun |  |
+| 3. Replay | No count changes | 94,312 messages read again, no row changed | Met | not rerun |  |
+| 4. First load, tenant or vendor filters | p95 under 1 s | 0.47 to 0.77 s (0.17 to 0.56 s) | Met | not rerun |  |
+| 4. Poll, one viewer | p95 under 250 ms | 28 to 44 ms (26 to 46 ms) | Met | not rerun |  |
+| 4. 10 views polling | Poll p95 under 1 s, under 1% skipped | 66 ms, 0% (60 ms, 0%) | Met | 34 ms, 0% | Met |
+| 4. 50 tenants polling | Poll p95 under 1 s, under 1% skipped | 2.18 s, 15.5% (1.5 s, 1.74%) | **Missed** | 49 ms, 0% | Met |
+| 4. 50 tenants, reloads | No query at 5 s or more | 8 of 49, slowest reload 15.7 s (0, 2.7 s) | **Missed** | 0 of 48, slowest 0.8 s | Met |
+| 4. Event to screen (A-06) | p95 at most 5 s | p50 1.6 s, p95 2.7 s, max 3.0 s, 100 events (not measured) | Met | not rerun |  |
+| 5. Card number in an extra or text field | Stripped or rejected before Kafka | Extra fields stripped; 5 text fields rejected | Met | Same: stripped, 5 rejected | Met |
+| 5. Card number in a numeric field | Stripped or rejected before Kafka | Reached Kafka from `amountMinor` and `latencyMs` | **Missed** | Both rejected; nothing on the topic | Met |
+| 6. 750 TPS for 60 s | Added p99 and loop-delay p99 within 1 ms of capture off | 1.24 against 1.18 ms; 1.22 against 1.18 ms; 0 drops | Met | not rerun |  |
+| 6. 750 TPS for 60 s | Lag returns to normal without action | Lag 112 messages 2 s after (173 before) | Met | not rerun |  |
 
-### Known limits
+### Known limits after the first run
 
 | Limit | Likely cause | Confirmed? |
 |---|---|---|
@@ -378,3 +378,40 @@ Phase 2 used the benchmark database (4 CPUs, 6 GB, 1,536 MB), so the two are not
 - **Faults in the test scripts:** the replay script crashed on an SQL error before it reset any offsets, so it ran after the
   fix. The card script hung, because health events kept its topic reader open, and was run again. Its console line
   "arrived without them: NO" counted the event of both runs; neither holds the number.
+
+### After the three fixes
+
+Rerun 2026-12-29, 22:25 to 22:32 US Central, once each, on a freshly reseeded product database: the card test, the
+10-view run and the 50-tenant run. Targets unchanged. Fixes: limits on `amountMinor` and `latencyMs` in capture and at
+ingest; requests for the same window share one minute-coverage query, kept 2 s; test hooks off unless `TEST_HOOKS=1`.
+
+| Under load | First run | After the fixes |
+|---|---|---|
+| 10 views: polls p95 | 66 ms | 34 ms |
+| 10 views: first loads p50 / max; with a query at 5 s or more | 5.0 / 5.7 s; 5 of 10 | 1.3 / 2.8 s; 0 of 10 |
+| 50 tenants: polls p95; skipped | 2.18 s; 15.5% | 49 ms; 0% |
+| 50 tenants: reloads p50 / max | 1.6 / 15.7 s | 0.25 / 0.83 s |
+| 50 tenants: first loads p50 / max; with a query at 5 s or more | 13.3 / 23.1 s; 47 of 50 | 3.3 / 5.1 s; 3 of 50 |
+
+| Database CPU (limit 4 cores), after the fixes | Mean, max | Seconds at 95% of the limit or more |
+|---|---|---|
+| 10 views, first 10 s | 1.4, 4.0 | 1 |
+| 10 views, measured 60 s | 0.46, 4.0 | 1 |
+| 50 tenants, first 10 s | 3.3, 4.2 | 5 |
+| 50 tenants, measured 60 s | 1.3, 2.5 | 0 |
+
+Recorded with `node scripts/db-cpu.ts soak` and `soak:tenants` (the database container's cgroup counters, once a second;
+raw samples in `bench/results/dbcpu-*`). CPU was not recorded in the first run.
+
+**Known limits that remain**
+
+| Limit | Likely cause | Confirmed? |
+|---|---|---|
+| 50 tenants opening within 2 s: 3 first loads had a query at 5 s or more (max 5.1 s). The API's 5 s timeout would fail those, and the page would retry | The database is at its CPU limit while they open | CPU at the limit for 5 s: confirmed. That it is why those three were slow: not confirmed |
+| An event rejected by capture (card number, or a number outside its limits) is counted in the connector's log only. The page does not show it, so that minute can look complete while missing the event | The rejected count is not part of the health event | Confirmed (code) |
+| A tenant's first load is slower than in phase 2, and the filtered operator view misses 1 s (accepted exception) | As above; not measured again | As above |
+
+- **The card numbers are no longer a known limit.**
+- **The 50-tenant and 10-view improvement** fits the shared coverage query being the cause of the first misses, but that is
+  not proven: one run each, and no CPU figures for the first run. The first runs also followed the single-viewer page test,
+  and these did not.
