@@ -1,2 +1,5 @@
+.env
 bench/.env
 bench/node_modules/
+console/.next/
+node_modules/

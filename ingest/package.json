@@ -1,0 +1,7 @@
+{
+  "name": "@ops/ingest",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "dependencies": { "@confluentinc/kafka-javascript": "1.11.1", "pg": "8.23.1" }
+}

@@ -35,7 +35,7 @@ harness and the product run the same SQL and the same merge rule. The bench chec
 
 ## Tasks
 
-- [ ] 1. Repository layout and local stack
+- [x] 1. Repository layout and local stack
   - Folders, one job each, dependencies only in the allowed direction: `contract/` (event types, allowlist, outcome mapping, card guard), `capture/`, `ingest/`, `api/`, `console/`, and `simulator/` (the stand-in connector). `bench/` imports the product modules (see "Reuse").
   - Docker Compose with its own containers, ports and volumes, separate from the benchmark database, all bound to localhost:
     - PostgreSQL 17 with the bench settings and `db/schema` applied.

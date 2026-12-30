@@ -9,7 +9,7 @@ ready() { until docker exec ops-bench-db pg_isready -U postgres -d ops >/dev/nul
 $D < ../db/schema/002_rls_and_views.sql > $R/schema.log 2>&1
 ./seed.sh > $R/seed.log 2>&1
 $D < ../db/schema/004_rollup.sql >> $R/schema.log 2>&1
-$D < sql/backfill_rollup.sql > $R/rollup-build.log 2>&1
+$D < ../db/seed/backfill_rollup.sql > $R/rollup-build.log 2>&1
 node src/cli.ts checks > $R/checks.log 2>&1
 node src/cli.ts rollupcheck > $R/rollupcheck.log 2>&1
 node src/cli.ts page --variant rollup > $R/A-page-rollup-4cpu.log 2>&1

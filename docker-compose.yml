@@ -1,0 +1,65 @@
+# The product stack. Separate from the phase 2 benchmark database (bench/docker-compose.yml): its own project name, containers,
+# volume and ports, all bound to localhost. Passwords come from .env, which ./start.sh generates and git ignores.
+name: ops-app
+
+services:
+  postgres:
+    image: postgres:17.12
+    environment:
+      POSTGRES_PASSWORD: ${PG_ADMIN_PW:?run ./start.sh}
+      POSTGRES_DB: ops
+    ports: ["127.0.0.1:55433:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    cpus: 4
+    mem_limit: 3g
+    shm_size: 1g
+    # Same settings as the phase 2 database, with a smaller buffer cache: the Docker VM is shared with the benchmark container.
+    command: [postgres, -c, shared_buffers=768MB, -c, effective_cache_size=2GB, -c, max_wal_size=4GB, -c, "track_io_timing=on"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ops"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  kafka:
+    image: apache/kafka:3.9.1
+    ports: ["127.0.0.1:59092:59092"]   # for tests run on the host; the services use kafka:9092
+    mem_limit: 1g
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093,EXTERNAL://:59092
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://127.0.0.1:59092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_HEAP_OPTS: -Xms512m -Xmx512m
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 3s
+      timeout: 10s
+      retries: 30
+
+  # One-shot: the topic of D-02 (6 partitions) with a short retention (R-OPS-08). Run by ./start.sh.
+  kafka-init:
+    image: apache/kafka:3.9.1
+    profiles: [tools]
+    depends_on: { kafka: { condition: service_healthy } }
+    command: ["/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "kafka:9092", "--create", "--if-not-exists",
+              "--topic", "txn-metrics", "--partitions", "6", "--replication-factor", "1", "--config", "retention.ms=3600000"]
+
+  # One-shot: a message through the Confluent client and back (task 1 check). Run by ./start.sh --smoke or by hand.
+  smoke:
+    build: { context: ., target: services }
+    profiles: [tools]
+    depends_on: { kafka: { condition: service_healthy } }
+    environment: { KAFKA_BROKERS: "kafka:9092" }
+    command: ["node", "scripts/kafka-smoke.ts"]
+
+volumes:
+  pgdata:

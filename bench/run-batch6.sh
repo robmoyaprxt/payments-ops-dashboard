@@ -11,7 +11,7 @@ $D < ../db/schema/002_rls_and_views.sql >> $R/schema.log 2>&1
 ./seed.sh > $R/seed.log 2>&1
 $D < ../db/schema/004_rollup.sql >> $R/schema.log 2>&1
 $D < sql/rollup_wide_ddl.sql >> $R/schema.log 2>&1
-$D < sql/backfill_rollup.sql > $R/build-split.log 2>&1
+$D < ../db/seed/backfill_rollup.sql > $R/build-split.log 2>&1
 $D < sql/backfill_rollup_wide.sql > $R/build-wide.log 2>&1
 $D -c "VACUUM (ANALYZE) ops_metrics.txn_event" >> $R/schema.log 2>&1
 node src/cli.ts checks > $R/checks.log 2>&1

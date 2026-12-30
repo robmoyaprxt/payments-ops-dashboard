@@ -40,7 +40,7 @@ out of CPU: it completed 3 to 3.5 pages a second against 5 a second demanded.
 | Client | Node 26.5 with `pg`, on the same laptop but outside the container limit |
 | Role | Every measurement runs as `ops_api`: not a superuser, no `BYPASSRLS`, row-level security active and forced |
 
-Data (`bench/sql/seed.sql`, rerunnable, synthetic, no card data): about 3.0 M events over the last 24 hours, 50 tenants (4
+Data (`db/seed/seed.sql` (moved from `bench/sql/` in phase 4), rerunnable, synthetic, no card data): about 3.0 M events over the last 24 hours, 50 tenants (4
 busy at weight 15, 46 small at weight 2, 152 in total), one vendor per tenant, a day/night curve, 7,200 heartbeats, 0.15%
 unroutable events (no tenant), and 207,312 health events (2 instances, 6 Kafka partitions, every 5 s, with one 4-minute
 gap and 2 minutes of drops planted). Mix: 70% financial, 22% authorization, 4% advices, 4% reversals. Outcomes: 90.3%
@@ -233,7 +233,7 @@ and the console logs in `bench/results/r3/`.
 | Coverage: `minute_coverage(from, to)` replaces the view `v_minute_coverage`; instance runs are expected from `started_at` | `db/schema/002_rls_and_views.sql` |
 | Partition upkeep: owner-rights functions, ingest role only, five-table allowlist, 24-hour drop guard, 48-partition create limit, UTC parsing, 1 s lock timeout | `db/schema/003_partitions.sql` |
 | Harness: the health ticker used `now() - 30 h` as `started_at` on every tick (a new instance run each time); it now uses the seed's start time | `background.ts` |
-| Benchmark reset drops partitions directly as the administrator, because the drop function now refuses it | `bench/sql/seed.sql`, `backfill_rollup*.sql` |
+| Benchmark reset drops partitions directly as the administrator, because the drop function now refuses it | `db/seed/seed.sql`, `db/seed/backfill_rollup.sql`, `bench/sql/backfill_rollup_wide.sql` |
 
 ### Correctness checks: all pass
 

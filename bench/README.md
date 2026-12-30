@@ -10,7 +10,7 @@ Needs Docker and Node 24 or later (TypeScript runs directly). The database is lo
 ./setup.sh          # starts PostgreSQL 17, applies ../db/schema, creates .env with random passwords (not committed)
 ./seed.sh           # 3 M synthetic events over the last 24 hours, rerunnable (about 50 s)
 npm install
-psql ... < sql/backfill_rollup.sql   # builds the rollups from the seeded events (setup.sh creates the empty tables)
+psql ... < ../db/seed/backfill_rollup.sql   # builds the rollups from the seeded events (setup.sh creates the empty tables)
 npm run checks      # row-level security and correctness checks, as the API role
 npm run page -- --variant exact      # same views, events only with exact percentiles (phase 2 comparison)
 npm run page:rollup                  # first load (24 h) and poll (5 min) for 9 views, reading the rollups (db/schema/004_rollup.sql)
@@ -23,7 +23,7 @@ npm run deltacheck                   # polls plus reloads equal a full load; cov
 npm run partcheck                    # partition upkeep as the ingest role: allowlist, 24 h guard, time zones, lock timeout
 ```
 
-- `sql/seed.sql`: the data generator. Day/night curve, 4 busy tenants and 46 small ones at 15:2, one vendor per tenant.
+- `../db/seed/seed.sql`: the data generator (also used by the product stack). Day/night curve, 4 busy tenants and 46 small ones at 15:2, one vendor per tenant.
 - `src/queries.ts`: the page queries and the API response, for a full load or a poll. `src/client.ts`: what the console holds and how polls and reloads merge. `src/db.ts`: pools and the per-request scope. `src/checks3.ts`: `deltacheck` and `partcheck`.
 - The schema is in `../db/schema` and is meant to be reused by the prototype.
 - Re-seed before a run if the seed is older than about 20 minutes, so the window still holds a full 24 hours.
