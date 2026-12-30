@@ -3,7 +3,7 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
-import type http from 'node:http';
+import http from 'node:http';
 import pg from 'pg';
 import { createApp } from './server.ts';
 import type { PageResponse } from '../../contract/src/page.ts';
@@ -146,4 +146,34 @@ test('a query without scope returns zero rows, on every table, on a connection t
       assert.equal((await c.query(`SELECT count(*)::int n FROM ${t}`)).rows[0].n, 0, t);
     }
   } finally { c.release(); }
+});
+
+// The simulated incident (task 8): operators only. A fake simulator stands in for the control port.
+test('the simulated incident: a tenant gets 403 on every method, a platform operator reaches the simulator, bad input gets 400', { skip }, async () => {
+  const seen: { method: string; body: string }[] = [];
+  const fake = http.createServer((req, res) => { let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => { seen.push({ method: req.method ?? '', body: b }); res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ active: req.method === 'PUT' ? JSON.parse(b) : null })); }); });
+  await new Promise<void>((r) => fake.listen(0, '127.0.0.1', r));
+  const app = createApp(apiPool, (e) => logs.push(e), { simulatorUrl: `http://127.0.0.1:${(fake.address() as AddressInfo).port}` });
+  await new Promise<void>((r) => app.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${(app.address() as AddressInfo).port}/incident`;
+  const call = (method: string, session?: string, body?: unknown) => fetch(url, { method, headers: { ...(session ? { 'x-ops-session': session } : {}) }, body: body === undefined || method !== 'PUT' ? undefined : JSON.stringify(body) });
+  try {
+    logs.length = 0;
+    for (const m of ['GET', 'PUT', 'DELETE']) assert.equal((await call(m, 'tenant:t10', { vendorId: 'v1', factor: 5 })).status, 403, `tenant ${m}`);
+    assert.equal(seen.length, 0, 'nothing reached the simulator');
+    assert.equal(logs.filter((l) => l.event === 'incident_refused').length, 3);
+    assert.equal((await call('GET')).status, 401);
+    assert.equal((await call('PUT', 'platform', { vendorId: 'v3', factor: 5 })).status, 200);
+    assert.deepEqual(seen.at(-1), { method: 'PUT', body: JSON.stringify({ vendorId: 'v3', factor: 5 }) });
+    assert.equal((await call('GET', 'platform')).status, 200);
+    assert.equal((await call('DELETE', 'platform')).status, 200);
+    assert.deepEqual(seen.map((x) => x.method), ['PUT', 'GET', 'DELETE']);
+    for (const bad of [{ vendorId: 'v3', factor: 1 }, { vendorId: 'v3', factor: 99 }, { vendorId: "v3';x", factor: 5 }, { vendorId: 'v3' }]) assert.equal((await call('PUT', 'platform', bad)).status, 400, JSON.stringify(bad));
+    assert.equal(seen.length, 3, 'bad input never reached the simulator');
+    assert.equal((await call('POST', 'platform')).status, 405);
+  } finally { app.close(); fake.close(); }
+  // with no simulator configured the endpoint says so
+  const bare = createApp(apiPool, (e) => logs.push(e));
+  await new Promise<void>((r) => bare.listen(0, '127.0.0.1', r));
+  try { assert.equal((await fetch(`http://127.0.0.1:${(bare.address() as AddressInfo).port}/incident`, { headers: { 'x-ops-session': 'platform' } })).status, 501); } finally { bare.close(); }
 });

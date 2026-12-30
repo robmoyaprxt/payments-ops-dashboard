@@ -89,6 +89,7 @@ services:
       PGDATABASE: ops
       PGUSER: ops_api
       PGPASSWORD: ${API_PW:?run ./start.sh}
+      SIMULATOR_URL: http://simulator:4200   # the simulated-incident control (operators only)
     command: ["node", "api/src/main.ts"]
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]

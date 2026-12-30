@@ -8,12 +8,15 @@ import { createHistogram, monitorEventLoopDelay, performance } from 'node:perf_h
 import { Capture } from '../../capture/src/capture.ts';
 import { createKafkaSink } from '../../capture/src/kafka-sink.ts';
 import { PEAK_TPS, VENDORS, heartbeat, nextMessage, poisson } from './traffic.ts';
+import { createControl } from './control.ts';
 
 const brokers = process.env.KAFKA_BROKERS ?? 'localhost:59092';
 const instanceId = process.env.INSTANCE_ID ?? 'conn-1';
 const captureOn = (process.env.CAPTURE ?? 'on') !== 'off';
 const tps = Number(process.env.TPS) > 0 ? Number(process.env.TPS) : PEAK_TPS;
 
+const control = createControl();   // the simulated-incident control: reached through the query API only
+control.server.listen(Number(process.env.CONTROL_PORT ?? 4200), '0.0.0.0');
 const { sink } = createKafkaSink(brokers, 'txn-metrics');
 const capture = new Capture({ instanceId, sink, enabled: captureOn });
 capture.start();
@@ -24,7 +27,7 @@ let handled = 0;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 async function decide(): Promise<void> {
-  const { msg, latencyMs } = nextMessage(Math.random());
+  const { msg, latencyMs } = nextMessage(Math.random(), control.slowdown());
   const t0 = performance.now();
   await sleep(latencyMs);                                       // the decision takes latencyMs
   late.record(Math.max(1, Math.round((performance.now() - t0 - latencyMs) * 1000)));   // how late the event loop let it finish
@@ -48,6 +51,7 @@ setInterval(() => {
   const s = capture.stats();
   console.log(`[sim ${instanceId}] target ${tps} TPS, capture ${captureOn ? 'on' : 'off'} | ${(handled / 10).toFixed(0)} msg/s | loop delay ms p50 ${ms(loop.percentile(50))} p99 ${ms(loop.percentile(99))} max ${ms(loop.max)}`
     + ` | decision lateness ms p50 ${us(late.percentile(50))} p99 ${us(late.percentile(99))} | record() us p99 ${cost.percentile(99)}`
+    + `${control.active() ? ` | SIMULATED INCIDENT: ${control.active()!.vendorId} ${control.active()!.factor}x slower` : ''}`
     + ` | captured ${s.captured} dropped ${s.dropped} rejected ${s.rejectedCard + s.rejectedMti} sent ${s.sent} buffered ${s.buffered}`);
   handled = 0; loop.reset(); late = createHistogram(); cost = createHistogram();
 }, 10000);

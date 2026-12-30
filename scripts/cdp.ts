@@ -19,6 +19,6 @@ export async function openConsole(role: string, width = 1280, height = 1100, pat
   await send('Network.enable');
   await send('Network.setCookie', { name: 'ops_session', value: encodeURIComponent(role), url: 'http://127.0.0.1:3100/' });
   await send('Page.navigate', { url: `http://127.0.0.1:3100${path}` });
-  const evaluate = async (expression: string) => (await send('Runtime.evaluate', { expression, returnByValue: true })).result?.value;
+  const evaluate = async (expression: string) => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result?.value;
   return { send, evaluate, close: () => { ws.close(); chrome.kill(); } };
 }

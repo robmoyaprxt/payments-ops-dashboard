@@ -57,15 +57,41 @@ function readView(url: URL, session: Session, log: Logger): Read {
 
 const isoOrNull = (v: string | null): string | null | undefined => { if (v === null) return null; const t = Date.parse(v); return Number.isFinite(t) ? new Date(t).toISOString() : undefined; };
 
-export function createApp(pool: pg.Pool, log: Logger = (e) => console.log(JSON.stringify(e))): http.Server {
+const readBody = (req: http.IncomingMessage): Promise<string> => new Promise((resolve, reject) => {
+  let raw = '';
+  req.on('data', (c) => { raw += c; if (raw.length > 1024) { reject(new Error('body too large')); req.destroy(); } });
+  req.on('end', () => resolve(raw)); req.on('error', reject);
+});
+
+// The simulated incident (task 8): operators only. The query API checks the role and passes the request to the simulator's control port.
+async function incident(req: http.IncomingMessage, res: http.ServerResponse, session: Session, log: Logger, simulatorUrl: string | undefined): Promise<void> {
+  if (session.role !== 'platform') { log({ level: 'warn', event: 'incident_refused', sessionTenant: session.tenant, method: req.method }); return send(res, 403, { error: 'forbidden' }); }
+  if (!simulatorUrl) return send(res, 501, { error: 'no simulator configured' });
+  if (!['GET', 'PUT', 'DELETE'].includes(req.method ?? '')) return send(res, 405, { error: 'method not allowed' });
+  let body: string | undefined;
+  if (req.method === 'PUT') {
+    body = await readBody(req);
+    try { const { vendorId, factor } = JSON.parse(body); if (!ID.test(vendorId) || !Number.isInteger(factor) || factor < 2 || factor > 10) throw new Error('invalid'); }
+    catch { return send(res, 400, { error: 'invalid parameter' }); }
+    log({ level: 'info', event: 'incident_start', request: JSON.parse(body) });
+  } else if (req.method === 'DELETE') log({ level: 'info', event: 'incident_stop' });
+  try {
+    const r = await fetch(`${simulatorUrl}/slowdown`, { method: req.method, body, signal: AbortSignal.timeout(3000) });
+    send(res, r.status, await r.json());
+  } catch { send(res, 502, { error: 'simulator unreachable' }); }
+}
+
+export function createApp(pool: pg.Pool, log: Logger = (e) => console.log(JSON.stringify(e)), options: { simulatorUrl?: string } = {}): http.Server {
   return http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url ?? '/', 'http://api');
       if (url.pathname === '/health') return send(res, 200, { ok: true });
-      if (req.method !== 'GET' || (url.pathname !== '/page' && url.pathname !== '/transactions')) return send(res, 404, { error: 'not found' });
+      const known = url.pathname === '/incident' || (req.method === 'GET' && (url.pathname === '/page' || url.pathname === '/transactions'));
+      if (!known) return send(res, 404, { error: 'not found' });
 
       const session = parseSession(req.headers['x-ops-session'] as string | undefined);
       if (!session) return send(res, 401, { error: 'no session' });
+      if (url.pathname === '/incident') return await incident(req, res, session, log, options.simulatorUrl);
       const read = readView(url, session, log);
       if ('status' in read) return send(res, read.status, read.body);
       const { view, hours, q } = read;

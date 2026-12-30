@@ -14,6 +14,7 @@ import { NOT_COUNTED_MTIS, NO_FILTERS, RANGE_SHORT, parseFilters, toSearch, type
 import { BreakdownTable, MessageTypes, PipelinePanel } from './breakdowns.tsx';
 import { LatencyChart, Legend, VolumeChart } from './charts.tsx';
 import { FilterBar } from './filter-bar.tsx';
+import { IncidentBanner, IncidentPanel, useIncident } from './incident.tsx';
 import { Transactions } from './transactions.tsx';
 import type { PageResponse, VendorState } from '../../contract/src/page.ts';
 
@@ -41,6 +42,7 @@ export default function Dashboard() {
   const [chartRange, setChartRange] = useState<'60m' | 'long'>('60m');
   const vs = useRef(new ViewState());
   const platform = role === 'platform';
+  const incident = useIncident(ready && platform);
 
   // The role and the filters come from the cookie and the address bar when the page opens, and again on back and forward.
   useEffect(() => {
@@ -144,6 +146,7 @@ export default function Dashboard() {
         </span>
       </div></header>
 
+      <IncidentBanner active={incident.active} busy={incident.busy} onStop={incident.stop} />
       <main className="page">
         <FilterBar filters={filters} platform={platform} busy={applying} onChange={applyFilters} />
         {error && view.loaded && <div className="banner" role="status">The query API is not answering ({error}). Showing the last result, received {Math.round((now - receivedAt) / 1000)} s ago.</div>}
@@ -195,6 +198,8 @@ export default function Dashboard() {
 
             {platform && <PipelinePanel status={status} nowMs={now} receivedAt={receivedAt} unroutable={{
               five: figuresOf(view.bd5?.tenant?.[UNROUTABLE]).volume, day: figuresOf(view.bd24?.tenant?.[UNROUTABLE]).volume, failure: figuresOf(view.bd24?.tenant?.[UNROUTABLE]).failure }} />}
+
+            {platform && <IncidentPanel incident={incident} />}
 
             <Transactions liveRows={view.liveRows} search={toSearch(filters)} windowed={!!(filters.from && filters.to)} showTenant={platform} />
 

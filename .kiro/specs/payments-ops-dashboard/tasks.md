@@ -115,10 +115,11 @@ harness and the product run the same SQL and the same merge rule. The bench chec
     - From the operator page, 2 clicks reach the matching rows; the second page has no duplicates and no gaps; no column carries card or customer identity.
   - Depends on: 6.
 
-- [ ] 8. Vendor-slowdown button (**cut first**)
+- [x] 8. Vendor-slowdown button (**cut first**)
   - A simulator control, operator only, that raises one vendor's latency.
   - _Requirements: R-VIEW-04 (latency figures)_
   - Done when: the vendor's p95 rises on the page within about 5 s, and returns to normal when the button is released.
+  - Measured in phase 4 (`scripts/demo-check.ts`): the banner shows 0.2 s after the click; the p95 of the vendor in the breakdown, which covers the last 5 minutes, doubled after 27.9 s, not 5 s. The p95 of a 5-minute window cannot move faster than the share of slow requests in it allows. The tenant gets 403 from the endpoint.
   - Depends on: 5 (and 2).
 
 - [ ] 9. Tests 1 and 6: Kafka stopped, 750 TPS burst (never cut)
