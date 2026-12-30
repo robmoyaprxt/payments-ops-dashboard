@@ -51,7 +51,7 @@ harness and the product run the same SQL and the same merge rule. The bench chec
     - The benchmark database is untouched.
   - Depends on: nothing.
 
-- [ ] 2. Contract, simulator and capture
+- [x] 2. Contract, simulator and capture
   - **Contract:** event and health-event types with a schema version; the allowlist of fields; message class from the MTI; per-vendor outcome-code mapping from a configuration file, where an unknown code becomes `unmapped`; a card-number guard that rejects or strips the event.
   - **Simulator:** one connector instance, 4 tenants at 15 TPS and 46 at 2 TPS (about 152 TPS), one vendor per tenant, the phase 2 mix of messages, outcomes and latencies, heartbeats every 60 s, and timeouts with no response.
   - **Capture:** copies the allowlisted fields into a preallocated buffer of 10,000 events and counts drops. A producer loop every 50 ms or every 500 events serializes one batch, sends it with the key from D-02 and yields to the event loop. A health event every 5 s in a reserved slot. A global capture on/off switch for the baseline.

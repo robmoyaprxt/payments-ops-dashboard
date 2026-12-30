@@ -1,0 +1,10 @@
+{
+  "default": {
+    "00": "approved",
+    "51": "declined", "05": "declined", "61": "declined", "55": "declined", "14": "declined", "57": "declined",
+    "91": "system_error", "96": "system_error", "92": "system_error",
+    "30": "format_error",
+    "NR": "timeout"
+  },
+  "vendors": {}
+}

@@ -61,5 +61,15 @@ services:
     environment: { KAFKA_BROKERS: "kafka:9092" }
     command: ["node", "scripts/kafka-smoke.ts"]
 
+  # The stand-in connector with the capture module inside it (A-11). CAPTURE=off runs it without capture (the baseline).
+  simulator:
+    build: { context: ., target: services }
+    depends_on: { kafka: { condition: service_healthy } }
+    restart: unless-stopped
+    environment:
+      KAFKA_BROKERS: kafka:9092
+      CAPTURE: ${CAPTURE:-on}
+    command: ["node", "simulator/src/main.ts"]
+
 volumes:
   pgdata:

@@ -1,0 +1,27 @@
+import { SCHEMA_VERSION, type HealthEvent, type TxnEvent, type WireEvent } from './event.ts';
+
+const str = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
+const strOrNull = (v: unknown): v is string | null => v === null || typeof v === 'string';
+const numOrNull = (v: unknown): v is number | null => v === null || (typeof v === 'number' && Number.isFinite(v));
+
+// Ingest does not trust the topic: a message that is not valid JSON, has a newer schema version than this code knows, or
+// lacks a required field is rejected (null). Optional fields added later by newer producers are ignored (R-DATA-07).
+export function parseWireEvent(raw: Buffer | string): WireEvent | null {
+  let o: Record<string, unknown>;
+  try { o = JSON.parse(raw.toString()); } catch { return null; }
+  if (!o || typeof o !== 'object' || typeof o.schemaVersion !== 'number' || o.schemaVersion > SCHEMA_VERSION) return null;
+  if (o.kind === 'health') {
+    if (!str(o.instanceId) || !str(o.startedAt) || !str(o.sentAt) || !numOrNull(o.capturedTotal) || !numOrNull(o.droppedTotal)) return null;
+    if (Number.isNaN(Date.parse(o.sentAt)) || Number.isNaN(Date.parse(o.startedAt))) return null;
+    return { kind: 'health', schemaVersion: o.schemaVersion, instanceId: o.instanceId, startedAt: o.startedAt, sentAt: o.sentAt,
+             capturedTotal: o.capturedTotal ?? 0, droppedTotal: o.droppedTotal ?? 0 } satisfies HealthEvent;
+  }
+  if (o.kind !== 'txn') return null;
+  if (!str(o.eventId) || !str(o.eventTime) || Number.isNaN(Date.parse(o.eventTime)) || !strOrNull(o.tenantId) || !str(o.vendorId)
+      || !str(o.instanceId) || !str(o.mti) || !str(o.messageClass) || !strOrNull(o.family) || !str(o.outcomeCode) || !str(o.outcomeClass)
+      || !numOrNull(o.amountMinor) || !strOrNull(o.currency) || !numOrNull(o.latencyMs)) return null;
+  return { kind: 'txn', schemaVersion: o.schemaVersion, eventId: o.eventId, eventTime: o.eventTime, tenantId: o.tenantId, vendorId: o.vendorId,
+           instanceId: o.instanceId, mti: o.mti, messageClass: o.messageClass as TxnEvent['messageClass'], family: o.family,
+           outcomeCode: o.outcomeCode, outcomeClass: o.outcomeClass as TxnEvent['outcomeClass'], amountMinor: o.amountMinor,
+           currency: o.currency, latencyMs: o.latencyMs };
+}
