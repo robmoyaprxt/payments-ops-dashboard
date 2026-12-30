@@ -4,3 +4,5 @@ export { classifyOutcome } from './outcome.ts';
 export { containsCardNumber } from './card.ts';
 export { parseWireEvent } from './parse.ts';
 export { BUCKETS, MAX_MS, bucketValue } from './histogram.ts';
+export * from './page.ts';
+export * from './coverage.ts';

@@ -1,16 +1,19 @@
 import type pg from 'pg';
 import { gzipSync } from 'node:zlib';
-import { scoped, type View } from './db.ts';
+import { scoped, type View } from './scope.ts';
+import { BUCKETS, MAX_MS, bucketValue } from '../../contract/src/histogram.ts';
+import type { Breakdowns, MinuteData, Mode, PageResponse, Window } from '../../contract/src/page.ts';
+import { deriveStatus, type StatusRows } from './status.ts';
+
+export type { Mode, Window, PageResponse, MinuteData, Breakdowns };
 
 // rollup: the wide table as first designed (txn_rollup_wide_1m). rollup2: the split design in db/schema/004_rollup.sql.
 export type Variant = 'exact' | 'hist' | 'rollup' | 'rollup2';
 export const isRollup = (v: Variant) => v === 'rollup' || v === 'rollup2';
 export interface Stmt { text: string; values: unknown[] }
-export type Window = [string, string]; // start, end as ISO strings, aligned to the minute (D-03)
 
 // Full load: the last 24 hours. Poll: the last 5 minutes, which the console replaces in what it holds (D-03).
 // Edges aligned to the minute and computed once per request. The end is the start of the next minute.
-export type Mode = 'full' | 'poll';
 export const POLL_MINUTES = 5;
 export function windowNow(now = new Date(), mode: Mode = 'full'): Window {
   const end = new Date(Math.floor(now.getTime() / 60000) * 60000 + 60000);
@@ -33,15 +36,7 @@ function filters(view: View, first: number): { sql: string; values: unknown[] } 
 }
 
 const AF = "message_class IN ('authorization', 'financial')";
-const BUCKETS = 60;
-const MAX_MS = 30000;
-
-// Latency histogram: 60 logarithmic buckets from 1 ms to 30 s, each about 19 % wider than the one before (design 2a).
-export function bucketValue(b: number): number {
-  if (b <= 0) return 1;
-  if (b > BUCKETS) return MAX_MS;
-  return Math.exp(((b - 0.5) * Math.log(MAX_MS)) / BUCKETS); // geometric middle of the bucket
-}
+// BUCKETS, MAX_MS and bucketValue (the histogram scheme) live in the contract, shared with the console.
 
 // Rollups only apply to views whose filters are tenant and vendor. Any other filter reads the events.
 export function rollupEligible(view: View): boolean {
@@ -138,24 +133,19 @@ export function statements(view: View, win: Window, variant: Variant): Partial<R
                               FROM txn_event WHERE ${w} AND message_class <> 'network'${f.sql}
                              ORDER BY event_time DESC, event_id DESC LIMIT 100`, values: base };
 
-  // Q5: status: vendor links, data age, minute coverage, and for operators the newest health event per instance.
-  // Tenants never read instance_health directly: only the two views (R-VIEW-10).
-  const q5: Stmt[] = [{ text: `SELECT vendor_id, last_heartbeat_at, heartbeat_interval_s FROM vendor_link`, values: [] }];
-  if (view.scope === 'tenant') {
-    q5.push(
-      { text: `SELECT max(newest_health_event) AS newest FROM v_data_age WHERE kafka_partition = abs(hashtext($1::text)::bigint) % 6`, values: [view.tenant] },
-      { text: `SELECT minute, health_events, had_drops FROM minute_coverage($2, $3, (abs(hashtext($1::text)::bigint) % 6)::smallint)
-                ORDER BY minute`, values: [view.tenant, ...win] },
-    );
-  } else {
-    q5.push(
-      { text: `SELECT min(newest_health_event) AS newest FROM v_data_age`, values: [] },
-      { text: `SELECT minute, min(health_events) AS health_events, bool_or(had_drops) AS had_drops FROM minute_coverage($1, $2)
-                GROUP BY minute ORDER BY minute`, values: win },
-      { text: `SELECT DISTINCT ON (instance_id, kafka_partition) instance_id, kafka_partition, sent_at, captured_total, dropped_total
+  // Q5: status: vendor links, data age, minute coverage, and for operators the newest health event per instance. Tenants
+  // never read instance_health directly: only the data-age view and the coverage function (R-VIEW-10). The prototype has one
+  // connector instance and judges coverage and data age on all of its health events, for tenants as well (R-VIEW-09, design 2a).
+  const q5: Stmt[] = [
+    { text: `SELECT vendor_id, last_heartbeat_at, heartbeat_interval_s FROM vendor_link`, values: [] },
+    { text: `SELECT max(newest_health_event) AS newest, now() AS server_now FROM v_data_age`, values: [] },
+    { text: `SELECT minute, min(health_events) AS health_events, bool_or(had_drops) AS had_drops FROM minute_coverage($1, $2)
+              GROUP BY minute ORDER BY minute`, values: win },
+  ];
+  if (view.scope === 'platform') {
+    q5.push({ text: `SELECT DISTINCT ON (instance_id, kafka_partition) instance_id, kafka_partition, sent_at, captured_total, dropped_total
                  FROM instance_health WHERE sent_at >= now() - interval '10 minutes'
-                ORDER BY instance_id, kafka_partition, sent_at DESC`, values: [] },
-    );
+                ORDER BY instance_id, kafka_partition, sent_at DESC`, values: [] });
   }
   return { q1: [q1], q2: [q2], q3: [q3], ...(q3f ? { q3f: [q3f] } : {}), q4: [q4], q5 };
 }
@@ -183,29 +173,8 @@ export interface PageTiming {
   rows: Record<string, number>;
   error?: string;
   response?: PageResponse;
-  jsonBytes?: number; // the response as the API would send it
+  jsonBytes?: number; // the response as the API would send it (only when sizes are measured)
   gzipBytes?: number;
-}
-
-// What the API sends to the console. minutes: counts by outcome class and a sparse latency histogram ([bucket, count]
-// pairs) per minute, authorization and financial requests only. The console sums and merges them into the totals,
-// rates and window percentiles, so a poll that replaces the last 5 minutes keeps every figure consistent.
-export interface MinuteData { m: string; c: Record<string, number>; h: [number, number][] }
-export interface Breakdowns {
-  vendor: Record<string, { all: number; af: number }>;
-  outcome: Record<string, { all: number; af: number }>;
-  messageClass: Record<string, { all: number; af: number }>;
-  tenant?: Record<string, { all: number; af: number }>;
-  family: Record<string, Record<string, number>>; // family -> outcome class -> count, authorization and financial only
-}
-export interface PageResponse {
-  mode: Mode;
-  window: Window;
-  minutes: MinuteData[];
-  breakdowns: Breakdowns;
-  list: Record<string, unknown>[];
-  coverage: { m: string; he: number; d: boolean }[];
-  status: Record<string, unknown>;
 }
 
 const iso = (d: unknown) => (d instanceof Date ? d.toISOString() : String(d));
@@ -257,12 +226,13 @@ function buildResponse(view: View, variant: Variant, mode: Mode, win: Window, re
     breakdowns: buildBreakdowns(view, useRollup, res.q3?.[0] ?? [], res.q3f?.[0]),
     list: res.q4?.[0] ?? [],
     coverage: (q5[2] ?? []).map((r) => ({ m: iso(r.minute), he: Number(r.health_events), d: !!r.had_drops })),
-    status: { vendors: q5[0] ?? [], dataAge: q5[1]?.[0] ?? null, ...(q5[3] ? { instances: q5[3] } : {}) },
+    status: deriveStatus({ vendors: q5[0] ?? [], dataAge: q5[1]?.[0], instances: q5[3] } as StatusRows, view.scope === 'platform'),
   };
 }
 
 // The queries run in parallel, each on its own connection, as the API would run them; then the API builds the response.
-export async function runPage(pool: pg.Pool, view: View, variant: Variant, mode: Mode = 'full', win = windowNow(new Date(), mode)): Promise<PageTiming> {
+// sizes: measure the JSON and gzip size of the response (the benchmark does; the API does not, it would cost CPU on every request).
+export async function runPage(pool: pg.Pool, view: View, variant: Variant, mode: Mode = 'full', win = windowNow(new Date(), mode), sizes = true): Promise<PageTiming> {
   const st = statements(view, win, variant);
   const out: PageTiming = { total: 0, parts: {}, rows: {} };
   const res: Partial<Record<QName, Row[][]>> = {};
@@ -285,9 +255,11 @@ export async function runPage(pool: pg.Pool, view: View, variant: Variant, mode:
   }));
   if (!out.error) {
     out.response = buildResponse(view, variant, mode, win, res);
-    const json = JSON.stringify(out.response);
-    out.jsonBytes = Buffer.byteLength(json);
-    out.gzipBytes = gzipSync(json).length;
+    if (sizes) {
+      const json = JSON.stringify(out.response);
+      out.jsonBytes = Buffer.byteLength(json);
+      out.gzipBytes = gzipSync(json).length;
+    }
   }
   out.total = performance.now() - t0;
   return out;

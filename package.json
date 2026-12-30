@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Payments operations dashboard, thin slice. Node 26 runs the TypeScript directly.",
   "engines": { "node": ">=26" },
-  "scripts": { "test": "node --test contract/src/*.test.ts capture/src/*.test.ts",
+  "scripts": { "test": "node --env-file-if-exists=.env --test contract/src/*.test.ts capture/src/*.test.ts api/src/*.test.ts",
     "app:checks": "cd bench && BENCH_ENV_FILE=../.env BENCH_DB_PORT=55433 node src/cli.ts checks",
     "app:rollupcheck": "cd bench && BENCH_ENV_FILE=../.env BENCH_DB_PORT=55433 node src/cli.ts rollupcheck --variant rollup2" },
   "workspaces": ["contract", "capture", "ingest", "api", "console", "simulator"]

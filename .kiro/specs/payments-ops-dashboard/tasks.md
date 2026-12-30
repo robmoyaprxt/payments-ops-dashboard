@@ -74,7 +74,7 @@ harness and the product run the same SQL and the same merge rule. The bench chec
     - An upkeep run is logged.
   - Depends on: 2.
 
-- [ ] 4. Query API
+- [x] 4. Query API
   - **Process:** a small Node HTTP service, standing in for the existing backend service that hosts the query API (A-15). A stub session stands in for login (A-03), carrying the role (a tenant id, or platform).
   - **Tenant rule:** the tenant comes from the session. A request naming another tenant gets 403 and is logged.
   - **Endpoint:** `GET /page?mode=full|poll` with the filters, running the moved page queries in read-only transactions with `SET LOCAL` scope and the 5 s statement timeout.

@@ -61,6 +61,25 @@ services:
     environment: { KAFKA_BROKERS: "kafka:9092" }
     command: ["node", "scripts/kafka-smoke.ts"]
 
+  # The query API, as the API role: read only, row-level security, 5 s statement timeout. Stands in for the existing backend
+  # service that would host it (A-15). The session is a stub (A-03), so the port is bound to localhost.
+  api:
+    build: { context: ., target: services }
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: unless-stopped
+    ports: ["127.0.0.1:4100:4000"]
+    environment:
+      PGHOST: postgres
+      PGDATABASE: ops
+      PGUSER: ops_api
+      PGPASSWORD: ${API_PW:?run ./start.sh}
+    command: ["node", "api/src/main.ts"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
   # The ingest consumer, as the ingest role (not the owner): inserts, rollups and partition upkeep (R-OPS-07).
   ingest:
     build: { context: ., target: services }

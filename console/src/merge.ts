@@ -1,11 +1,13 @@
-// What the console holds for one view (D-03): 24 hours of minutes, each with its counts and latency histogram, the
+// What the console holds for one view (D-03). Moved from bench/src/client.ts in phase 4; the benchmark imports it from here.
+// What it holds: 24 hours of minutes, each with its counts and latency histogram, the
 // coverage of each minute, the transaction list, and the two breakdowns ("last 5 min" from polls, "24 h" from reloads).
 //
 // Every response carries the sequence number of its request, taken when the request starts. A minute is replaced only
 // by a response whose request started later than the one that last wrote it. A reload runs in the background while
 // polls go on, so a reload that started before a poll and finished after it does not overwrite the poll's minutes.
 // Minutes older than 24 hours before the newest window end are dropped.
-import { bucketValue, type Breakdowns, type MinuteData, type PageResponse } from './queries.ts';
+import { bucketValue } from '../../contract/src/histogram.ts';
+import type { Breakdowns, MinuteData, PageResponse, PageStatus } from '../../contract/src/page.ts';
 
 interface Held<T> { seq: number; v: T }
 
@@ -15,6 +17,7 @@ export class ViewState {
   list: { seq: number; row: Record<string, any> }[] = [];
   bd24?: Held<Breakdowns> & { at: string };
   bd5?: Held<Breakdowns> & { at: string };
+  status?: Held<PageStatus>;   // from the newest request: data age and vendor status are not per minute
   end = '';
 
   apply(r: PageResponse, seq: number): void {
@@ -41,6 +44,7 @@ export class ViewState {
       .slice(0, 100);
     if (r.mode === 'full' && (!this.bd24 || seq > this.bd24.seq)) this.bd24 = { seq, v: r.breakdowns, at: to };
     if (r.mode === 'poll' && (!this.bd5 || seq > this.bd5.seq)) this.bd5 = { seq, v: r.breakdowns, at: to };
+    if (!this.status || seq > this.status.seq) this.status = { seq, v: r.status };
     if (to > this.end) this.end = to;
     const oldest = new Date(Date.parse(this.end) - 24 * 3600e3).toISOString();
     for (const k of this.minutes.keys()) if (k < oldest) { this.minutes.delete(k); this.coverage.delete(k); }
@@ -57,6 +61,13 @@ export class ViewState {
     }
     return { counts: c, ...percentiles(h) };
   }
+}
+
+// p50, p95 and p99 of the minutes given, from their merged histograms (R-DATA-04: histograms add up, percentiles do not).
+export function histPercentiles(minutes: (MinuteData | null | undefined)[]) {
+  const h = new Array(62).fill(0);
+  for (const m of minutes) if (m) for (const [b, n] of m.h) h[b] += n;
+  return percentiles(h);
 }
 
 export function percentiles(h: number[]) {

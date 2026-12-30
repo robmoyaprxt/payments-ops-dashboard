@@ -4,6 +4,10 @@ Question: can PostgreSQL serve the full dashboard page (about 6 queries) over 24
 1 s at p95, and polls of the last 5 minutes within 250 ms? (R-VIEW-07, R-LOAD-04, A-07, Q-02.) Results and conclusions are
 in `docs/measurements.md`; the delta-polling round after the third review is its section 13.
 
+`soak`, `deltacheck`, `partcheck`, `page`, `serial` and `plans` write to the database (inserted rows, health events), so they refuse to run unless
+`BENCH_DB_PORT` is set (`55432` is the benchmark database, `55433` with `BENCH_ENV_FILE=../.env` the product stack). `checks`, `rollupcheck`
+and `accuracy` only read and default to the benchmark database.
+
 Needs Docker and Node 24 or later (TypeScript runs directly). The database is local, throwaway and synthetic.
 
 ```

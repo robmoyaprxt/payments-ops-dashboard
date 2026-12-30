@@ -1,0 +1,172 @@
+[
+ {
+  "check": "Rollup groups and counts equal the events",
+  "ok": true,
+  "detail": "{\"groups_events\":372568,\"groups_rollup\":372568,\"mismatched\":0}"
+ },
+ {
+  "check": "Total count equals total events",
+  "ok": true,
+  "detail": "{\"events\":3110274,\"rollup\":3110274}"
+ },
+ {
+  "check": "Histogram totals equal, bucket by bucket",
+  "ok": true,
+  "detail": "2855064 latencies in 62 buckets"
+ },
+ {
+  "check": "Histogram table groups and counts equal the events",
+  "ok": true,
+  "detail": "{\"groups_events\":146978,\"groups_rollup\":146978,\"mismatched\":0}"
+ },
+ {
+  "check": "Family rollup groups and counts equal the events (authorization and financial)",
+  "ok": true,
+  "detail": "{\"groups_events\":400316,\"groups_rollup\":400316,\"mismatched\":0}"
+ },
+ {
+  "check": "Family breakdown from the rollup equals the events: operator, no filter",
+  "ok": true,
+  "detail": "5 families"
+ },
+ {
+  "check": "Vendor, outcome, message-class and tenant breakdowns from the rollup equal the events: operator, no filter",
+  "ok": true,
+  "detail": "equal"
+ },
+ {
+  "check": "Rollup breakdowns exclude network messages: operator, no filter",
+  "ok": true,
+  "detail": "no network row"
+ },
+ {
+  "check": "Family breakdown from the rollup equals the events: busy tenant t01",
+  "ok": true,
+  "detail": "5 families"
+ },
+ {
+  "check": "Vendor, outcome, message-class and tenant breakdowns from the rollup equal the events: busy tenant t01",
+  "ok": true,
+  "detail": "equal"
+ },
+ {
+  "check": "Rollup breakdowns exclude network messages: busy tenant t01",
+  "ok": true,
+  "detail": "no network row"
+ },
+ {
+  "check": "Family breakdown from the rollup equals the events: small tenant t10",
+  "ok": true,
+  "detail": "5 families"
+ },
+ {
+  "check": "Vendor, outcome, message-class and tenant breakdowns from the rollup equal the events: small tenant t10",
+  "ok": true,
+  "detail": "equal"
+ },
+ {
+  "check": "Rollup breakdowns exclude network messages: small tenant t10",
+  "ok": true,
+  "detail": "no network row"
+ },
+ {
+  "check": "Family breakdown from the rollup equals the events: operator, vendor v1",
+  "ok": true,
+  "detail": "5 families"
+ },
+ {
+  "check": "Vendor, outcome, message-class and tenant breakdowns from the rollup equal the events: operator, vendor v1",
+  "ok": true,
+  "detail": "equal"
+ },
+ {
+  "check": "Rollup breakdowns exclude network messages: operator, vendor v1",
+  "ok": true,
+  "detail": "no network row"
+ },
+ {
+  "check": "Page counts per minute and outcome class equal: operator, no filter",
+  "ok": true,
+  "detail": "7211 groups"
+ },
+ {
+  "check": "Whole-window percentiles from the rollup are close to exact: operator, no filter",
+  "ok": true,
+  "detail": "p50 87 vs 80 (8.1%), p95 242 vs 224 (7.4%), p99 393 vs 375 (4.5%)"
+ },
+ {
+  "check": "Page counts per minute and outcome class equal: busy tenant t01",
+  "ok": true,
+  "detail": "4375 groups"
+ },
+ {
+  "check": "Whole-window percentiles from the rollup are close to exact: busy tenant t01",
+  "ok": true,
+  "detail": "p50 70 vs 67 (3.8%), p95 181 vs 189 (4.3%), p99 289 vs 266 (7.9%)"
+ },
+ {
+  "check": "Row-level security on txn_rollup_1m: tenant t02 reads nothing of t01",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "check": "Row-level security on txn_rollup_lat_1m: tenant t02 reads nothing of t01",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "check": "Row-level security on txn_rollup_fam_1m: tenant t02 reads nothing of t01",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "check": "Page counts per minute and outcome class equal: small tenant t10",
+  "ok": true,
+  "detail": "2910 groups"
+ },
+ {
+  "check": "Whole-window percentiles from the rollup are close to exact: small tenant t10",
+  "ok": true,
+  "detail": "p50 60 vs 57 (5.5%), p95 155 vs 159 (2.5%), p99 248 vs 266 (7.3%)"
+ },
+ {
+  "check": "Row-level security on txn_rollup_1m: tenant t01 reads nothing of t10",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "check": "Row-level security on txn_rollup_lat_1m: tenant t01 reads nothing of t10",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "check": "Row-level security on txn_rollup_fam_1m: tenant t01 reads nothing of t10",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "check": "Page counts per minute and outcome class equal: operator, vendor v1",
+  "ok": true,
+  "detail": "5372 groups"
+ },
+ {
+  "check": "Whole-window percentiles from the rollup are close to exact: operator, vendor v1",
+  "ok": true,
+  "detail": "p50 70 vs 67 (3.8%), p95 181 vs 189 (4.3%), p99 289 vs 266 (7.9%)"
+ },
+ {
+  "check": "txn_rollup_1m without scope, on a reused connection, returns zero rows",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "check": "txn_rollup_lat_1m without scope, on a reused connection, returns zero rows",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "check": "txn_rollup_fam_1m without scope, on a reused connection, returns zero rows",
+  "ok": true,
+  "detail": "0"
+ }
+]

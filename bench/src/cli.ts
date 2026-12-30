@@ -2,11 +2,12 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type pg from 'pg';
 import { makePool, scoped, type View } from './db.ts';
-import { bucketValue, isRollup, percentilesFromHistograms, rollupEligible, runPage, statements, windowNow, type Mode, type PageTiming, type QName, type Variant } from './queries.ts';
+import { bucketValue } from '../../contract/src/histogram.ts';
+import { isRollup, percentilesFromHistograms, rollupEligible, runPage, statements, windowNow, type Mode, type PageTiming, type QName, type Variant } from '../../api/src/queries.ts';
 import { startHealthTicker, startWriter } from './background.ts';
 import { pct, summary, ms } from './stats.ts';
 import { pageViews, soakViews, tenantViews } from './views.ts';
-import { ViewState } from './client.ts';
+import { ViewState } from '../../console/src/merge.ts';
 import { deltacheck, partcheck } from './checks3.ts';
 
 const resultsDir = fileURLToPath(new URL('../results/', import.meta.url));
@@ -440,6 +441,15 @@ async function soak() {
     writer: { batches: ws.batches, inserted: ws.inserted, errors: ws.errors, p50: pct(ws.lat, 0.5), p95: pct(ws.lat, 0.95), max: Math.max(...ws.lat) } });
   stopTicker();
   await pool.end();
+}
+
+// Commands that write (the writer inserts rows, the health ticker adds health events, partcheck creates and drops partitions)
+// never run against the default database, the phase 2 benchmark database, which is kept as the record of the measurements.
+// Name the target on purpose: BENCH_DB_PORT=55433 BENCH_ENV_FILE=../.env for the product stack, or BENCH_DB_PORT=55432 to
+// rerun the phase 2 benchmark on purpose.
+if (['soak', 'deltacheck', 'partcheck', 'page', 'serial', 'plans'].includes(cmd) && !process.env.BENCH_DB_PORT) {
+  console.error(`${cmd} writes to the database (rows or health events). Set BENCH_DB_PORT (and BENCH_ENV_FILE) to choose the target.`);
+  process.exit(2);
 }
 
 try {

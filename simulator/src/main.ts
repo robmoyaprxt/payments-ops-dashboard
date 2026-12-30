@@ -36,8 +36,8 @@ setInterval(() => {
   const now = performance.now(); const dt = (now - last) / 1000; last = now;
   for (let n = poisson(TOTAL_TPS * dt); n > 0; n--) void decide();
 }, 10);
-// A network-management heartbeat from each vendor every 60 s, staggered (A-14).
-VENDORS.forEach((v, i) => setTimeout(() => setInterval(() => capture.record(heartbeat(v)), 60000), i * 12000));
+// A network-management heartbeat from each vendor every 60 s, staggered, the first one at start (A-14).
+VENDORS.forEach((v, i) => setTimeout(() => { capture.record(heartbeat(v)); setInterval(() => capture.record(heartbeat(v)), 60000); }, 1000 + i * 12000));
 
 const RES_NS = 5e6;   // monitorEventLoopDelay reports the timer resolution as part of every sample; shown net of it
 const ms = (ns: number) => (Math.max(0, ns - RES_NS) / 1e6).toFixed(2), us = (x: number) => (x / 1000).toFixed(2);
