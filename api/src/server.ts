@@ -59,7 +59,7 @@ export function createApp(pool: pg.Pool, log: Logger = (e) => console.log(JSON.s
         tenant: session.role === 'tenant' ? session.tenant : (tenant ?? undefined),
         vendor: vendor ?? undefined, family: family ?? undefined, minLatency, outcomeClass: outcomeClass ?? undefined,
       };
-      const page = await runPage(pool, view, 'rollup2', mode, undefined, false);
+      const page = await runPage(pool, view, { mode });
       if (page.error) {
         log({ level: 'error', event: 'query_failed', error: page.error });
         return send(res, /timeout/i.test(page.error) ? 504 : 500, { error: 'query failed' });

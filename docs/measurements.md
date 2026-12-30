@@ -1,7 +1,7 @@
 # Phase 2 measurements
 
 Question: can PostgreSQL serve the full dashboard page over 24 hours of data within 1 s at p95? (R-VIEW-07, A-07, Q-02.)
-Run 2026-12-29, 16:27 to 17:43 US Central, by Kiro (Claude Sonnet 5.5). Scripts: `bench/`. Schema: `db/schema/`.
+Run 2026-12-29, 16:27 to 17:43 US Central, by Kiro (Claude Sonnet 5.5). Scripts: `bench/` (the phase 2 experiment variants and the `accuracy`, `plans` and `serial` commands were removed in phase 4; they are in git history up to commit 24007b1). Schema: `db/schema/`.
 Raw results: `bench/results/` (JSON and logs) and `bench/results/plans/` (query plans).
 Table names: sections 1 to 11 call the first, wide rollup `txn_rollup_1m`. It is now `txn_rollup_wide_1m` (a comparison only), and `txn_rollup_1m` is the narrow counts table of the adopted design (section 12).
 Status: reviewed and decided by Roberto (4 decisions, section 11), applied in `requirements.md` draft 6 and `design.md` draft 5.

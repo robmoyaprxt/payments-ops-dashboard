@@ -5,15 +5,10 @@
   "description": "Phase 2 measurements: can PostgreSQL serve the full dashboard page within 1 s? Run with Node 24+ (TypeScript runs directly).",
   "scripts": {
     "checks": "node src/cli.ts checks",
+    "rollupcheck": "node src/cli.ts rollupcheck",
     "page": "node src/cli.ts page",
-    "accuracy": "node src/cli.ts accuracy",
-    "plans": "node src/cli.ts plans",
     "soak": "node src/cli.ts soak",
-    "serial": "node src/cli.ts serial",
-    "rollupcheck": "node src/cli.ts rollupcheck --variant rollup2",
-    "page:rollup": "node src/cli.ts page --variant rollup2",
-    "soak:rollup": "node src/cli.ts soak --variant rollup2 --set mixed",
-    "soak:tenants": "node src/cli.ts soak --variant rollup2 --set tenants",
+    "soak:tenants": "node src/cli.ts soak --set tenants",
     "deltacheck": "node src/cli.ts deltacheck",
     "partcheck": "node src/cli.ts partcheck"
   },

@@ -1,4 +1,4 @@
-import { SCHEMA_VERSION, type HealthEvent, type TxnEvent, type WireEvent } from './event.ts';
+import { MESSAGE_CLASSES, OUTCOME_CLASSES, SCHEMA_VERSION, type HealthEvent, type MessageClass, type OutcomeClass, type TxnEvent, type WireEvent } from './event.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const str = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
@@ -19,10 +19,11 @@ export function parseWireEvent(raw: Buffer | string): WireEvent | null {
   }
   if (o.kind !== 'txn') return null;
   if (!str(o.eventId) || !UUID.test(o.eventId) || !str(o.eventTime) || Number.isNaN(Date.parse(o.eventTime)) || !strOrNull(o.tenantId) || !str(o.vendorId)
-      || !str(o.instanceId) || !str(o.mti) || !str(o.messageClass) || !strOrNull(o.family) || !str(o.outcomeCode) || !str(o.outcomeClass)
+      || !str(o.instanceId) || !str(o.mti) || !(MESSAGE_CLASSES as readonly string[]).includes(o.messageClass as string) || !strOrNull(o.family)
+      || !str(o.outcomeCode) || !(OUTCOME_CLASSES as readonly string[]).includes(o.outcomeClass as string)
       || !numOrNull(o.amountMinor) || !strOrNull(o.currency) || !numOrNull(o.latencyMs)) return null;
   return { kind: 'txn', schemaVersion: o.schemaVersion, eventId: o.eventId, eventTime: o.eventTime, tenantId: o.tenantId, vendorId: o.vendorId,
-           instanceId: o.instanceId, mti: o.mti, messageClass: o.messageClass as TxnEvent['messageClass'], family: o.family,
-           outcomeCode: o.outcomeCode, outcomeClass: o.outcomeClass as TxnEvent['outcomeClass'], amountMinor: o.amountMinor,
+           instanceId: o.instanceId, mti: o.mti, messageClass: o.messageClass as MessageClass, family: o.family,
+           outcomeCode: o.outcomeCode, outcomeClass: o.outcomeClass as OutcomeClass, amountMinor: o.amountMinor,
            currency: o.currency, latencyMs: o.latencyMs };
 }

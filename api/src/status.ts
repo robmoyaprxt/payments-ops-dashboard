@@ -26,7 +26,7 @@ export function deriveStatus(r: StatusRows, platform: boolean): PageStatus {
   const newest = r.dataAge?.newest ?? null;
   const dataAgeMs = newest ? serverNow.getTime() - newest.getTime() : null;
   const healthFresh = dataAgeMs !== null && dataAgeMs <= HEALTH_STALE_MS;
-  const vendors: VendorStatus[] = r.vendors.map((v) => ({
+  const vendors: VendorStatus[] = [...r.vendors].sort((a, b) => a.vendor_id.localeCompare(b.vendor_id)).map((v) => ({
     vendorId: v.vendor_id,
     state: vendorState(serverNow.getTime() - v.last_heartbeat_at.getTime(), v.heartbeat_interval_s, healthFresh),
     ...(platform ? { lastHeartbeatAt: v.last_heartbeat_at.toISOString() } : {}),   // heartbeat rows never reach a tenant (R-VIEW-10)

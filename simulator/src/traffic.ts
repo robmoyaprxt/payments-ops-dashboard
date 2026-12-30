@@ -6,7 +6,9 @@ import type { SourceMessage } from '../../capture/src/capture.ts';
 export const TENANTS = Array.from({ length: 50 }, (_, i) => ({
   id: `t${String(i + 1).padStart(2, '0')}`, vendorId: `v${(i % 5) + 1}`, tps: i < 4 ? 15 : 2,
 }));
-export const TOTAL_TPS = TENANTS.reduce((a, t) => a + t.tps, 0);   // 152
+export const PEAK_TPS = TENANTS.reduce((a, t) => a + t.tps, 0);   // 152
+// The tenant weights add up to the peak of 152 TPS (A-10). They set how traffic is shared between tenants; the rate the simulator
+// runs at is TPS in main.ts, 152 by default.
 export const VENDORS = ['v1', 'v2', 'v3', 'v4', 'v5'];
 const BASE_LATENCY_MS: Record<string, number> = { v1: 70, v2: 85, v3: 100, v4: 120, v5: 60 };
 const TIMEOUT_MS = 3000;
@@ -29,7 +31,7 @@ export function nextMessage(tenantPick: number, slowdown: Record<string, number>
   let tenantId: string | null = null, vendorId: string;
   if (Math.random() < UNROUTABLE) { vendorId = VENDORS[Math.floor(Math.random() * VENDORS.length)]; }
   else {
-    let r = tenantPick * TOTAL_TPS, t = TENANTS[TENANTS.length - 1];
+    let r = tenantPick * PEAK_TPS, t = TENANTS[TENANTS.length - 1];
     for (const x of TENANTS) { r -= x.tps; if (r < 0) { t = x; break; } }
     tenantId = t.id; vendorId = t.vendorId;
   }

@@ -31,6 +31,11 @@ if [ "$RESEED" = 1 ] || [ -z "$age" ] || [ "$age" -gt 3600 ]; then
 else
   echo "History is $((age / 60)) minutes old: keeping it (use --reseed to rebuild)."
 fi
+# The simulator's rate matches the end of the seeded history (messages a second over the last 10 minutes before the seed anchor, network
+# messages left out), so the charts have no jump where live traffic starts. The load tests set it by hand: SIM_TPS=152 or 750.
+rate=$(psqlc -At -c "SELECT greatest(1, round(count(*) / 600.0))::int FROM ops_metrics.txn_event e, bench.meta m WHERE m.k = 'anchor' AND e.message_class <> 'network' AND e.event_time >= m.v::timestamptz - interval '10 minutes' AND e.event_time < m.v::timestamptz")
+( umask 077; grep -v '^SIM_TPS=' .env > .env.new || true; echo "SIM_TPS=$rate" >> .env.new; mv .env.new .env )
+echo "Live traffic starts at $rate messages a second, the rate at the end of the history."
 [ "$SMOKE" = 1 ] && docker compose run --rm smoke
 docker compose up -d --build --wait
 echo "Up. Console: http://localhost:3100  (services: see docker compose ps)"

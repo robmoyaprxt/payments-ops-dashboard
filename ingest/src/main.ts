@@ -5,6 +5,7 @@ import pg from 'pg';
 import { KafkaJS } from '@confluentinc/kafka-javascript';
 import { parseWireEvent, type TxnEvent } from '../../contract/src/index.ts';
 import { writeBatch, type HealthRow } from './batch.ts';
+import { Fatal, writeResilient } from './write.ts';
 import { runUpkeep } from './upkeep.ts';
 
 const brokers = process.env.KAFKA_BROKERS ?? 'localhost:59092';
@@ -12,7 +13,7 @@ const topic = 'txn-metrics';
 const DAY_MS = 24 * 3600e3, FUTURE_MS = 5 * 60e3;   // D-04: older than 24 h, or more than 5 minutes ahead, is outside the view
 
 const pool = new pg.Pool({ max: 4 });   // PGHOST, PGUSER, PGPASSWORD, PGDATABASE from the environment: the ingest role
-const stats = { batches: 0, events: 0, health: 0, invalid: 0, outsideWindow: 0, dbRetries: 0 };
+const stats = { batches: 0, events: 0, health: 0, invalid: 0, outsideWindow: 0, skippedBadData: 0, dbRetries: 0 };
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 async function upkeep(): Promise<void> {
@@ -44,18 +45,19 @@ await consumer.run({
       if (t < now - DAY_MS || t > now + FUTURE_MS) { stats.outsideWindow++; continue; }
       events.push(e);
     }
-    for (;;) {
-      try { await writeBatch(pool, events, health); break; }
-      catch (e) {
-        const err = e as { code?: string; message: string };
-        // An event inside the window with no partition: stop without committing and alert. Kafka keeps the events (D-04).
-        if (err.code === '23514' && /no partition/i.test(err.message)) {
-          console.error(`[ingest] ALERT: no partition for an event inside the window; stopping without committing offsets. ${err.message}`);
-          process.exit(1);
-        }
-        stats.dbRetries++; console.error(`[ingest] database error, retrying the batch: ${err.message}`);
-        await sleep(1000); await heartbeat();
-      }
+    try {
+      const { skipped } = await writeResilient((e, h) => writeBatch(pool, e, h), events, health, {
+        onRetry: (e) => { stats.dbRetries++; console.error(`[ingest] database not available, retrying the batch: ${(e as Error).message}`); void heartbeat(); },
+      });
+      stats.skippedBadData += skipped.length;
+      // Ids and SQLSTATE codes only: no payloads in the logs (R-OPS-06).
+      for (const k of skipped.slice(0, 20)) console.error(`[ingest] skipped an event the database refused: ${k.id} (SQLSTATE ${k.code})`);
+    } catch (e) {
+      if (!(e instanceof Fatal)) throw e;
+      // No partition for an event inside the window, or an error that is neither bad data nor an availability problem: stop without
+      // committing offsets and alert. Kafka keeps the events (D-04).
+      console.error(`[ingest] ALERT: stopping without committing offsets. ${e.message}`);
+      process.exit(1);
     }
     stats.batches++; stats.events += events.length; stats.health += health.length;
   },

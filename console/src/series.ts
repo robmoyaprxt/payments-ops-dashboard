@@ -8,6 +8,7 @@ export type OutcomeKey = (typeof CLASSES)[number];
 export interface Bucket {
   startMs: number; minutes: number; counts: Record<string, number>; total: number;
   state: MinuteState;   // the worst state of the minutes in the bucket
+  inProgress: boolean;  // the bucket holds the current minute, which is still filling
   p50: number; p95: number; p99: number; latencyCount: number;
 }
 const RANK: Record<MinuteState, number> = { complete: 0, partial: 1, no_data: 2 };
@@ -19,7 +20,7 @@ export function buildSeries(vs: ViewState, minutesPerBucket: number, buckets: nu
     const startMs = endMs - (buckets - i) * minutesPerBucket * 60000;
     const counts: Record<string, number> = {};
     const hist = new Array(62).fill(0);
-    let total = 0, state: MinuteState = 'complete';
+    let total = 0, state: MinuteState = 'complete', inProgress = false;
     for (let j = 0; j < minutesPerBucket; j++) {
       const t = startMs + j * 60000, k = new Date(t).toISOString();
       const m = vs.minutes.get(k)?.v, cov = vs.coverage.get(k)?.v;
@@ -29,10 +30,11 @@ export function buildSeries(vs: ViewState, minutesPerBucket: number, buckets: nu
         for (const [b, x] of m.h) hist[b] += x;
       }
       total += n;
+      if (nowMs >= t && nowMs - t < 60000) inProgress = true;
       const s = minuteState({ he: cov?.he ?? 0, drops: cov?.d ?? false, hasEvents: n > 0, minuteStartMs: t, nowMs });
       if (RANK[s] > RANK[state]) state = s;
     }
-    out.push({ startMs, minutes: minutesPerBucket, counts, total, state, ...pick(percentiles(hist)) });
+    out.push({ startMs, minutes: minutesPerBucket, counts, total, state, inProgress, ...pick(percentiles(hist)) });
   }
   return out;
 }

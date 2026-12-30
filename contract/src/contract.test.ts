@@ -40,6 +40,9 @@ test('ingest rejects malformed messages and newer schema versions, and ignores a
   assert.equal(parseWireEvent(JSON.stringify({ ...ok, schemaVersion: SCHEMA_VERSION + 1 })), null);
   assert.equal(parseWireEvent(JSON.stringify({ ...ok, eventId: undefined })), null);
   assert.equal(parseWireEvent(JSON.stringify({ ...ok, eventId: 'e1' })), null);   // not a uuid: the database column would reject the batch
+  // the database has CHECK constraints on these two, so a bad value would fail a whole batch: refused at parse time instead
+  assert.equal(parseWireEvent(JSON.stringify({ ...ok, messageClass: 'refund' })), null);
+  assert.equal(parseWireEvent(JSON.stringify({ ...ok, outcomeClass: 'maybe' })), null);
   assert.equal(parseWireEvent('not json'), null);
 });
 

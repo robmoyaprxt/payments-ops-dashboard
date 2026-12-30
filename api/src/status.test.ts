@@ -42,3 +42,9 @@ test('a tenant never gets heartbeat times or instance details (R-VIEW-10)', () =
   assert.equal(p.instances?.[0].droppedTotal, 1);
   assert.ok(p.vendors[0].lastHeartbeatAt);
 });
+
+test('vendors are sorted by name', () => {
+  const rows = ['v3', 'v1', 'v5', 'v2', 'v4'].map((v) => ({ vendor_id: v, last_heartbeat_at: ago(10), heartbeat_interval_s: 60 }));
+  const s = deriveStatus({ vendors: rows, dataAge: { newest: ago(2), server_now: NOW } }, true);
+  assert.deepEqual(s.vendors.map((v) => v.vendorId), ['v1', 'v2', 'v3', 'v4', 'v5']);
+});

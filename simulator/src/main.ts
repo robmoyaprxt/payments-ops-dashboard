@@ -2,14 +2,17 @@
 // its processing ends, as the real connector would (A-11, R-AUTH-03). Logs event-loop delay and the lateness of each
 // simulated decision every 10 s, so capture on and capture off can be compared (R-AUTH-01).
 //   CAPTURE=on|off   the global capture switch (R-AUTH-04, prototype)
+//   TPS=<n>          messages a second, shared between tenants as in A-10. Default 152, the peak. ./start.sh sets SIM_TPS so the
+//                    live traffic matches the end of the seeded history; the load tests use 152 and 750 (SIM_TPS=750 docker compose up -d simulator).
 import { createHistogram, monitorEventLoopDelay, performance } from 'node:perf_hooks';
 import { Capture } from '../../capture/src/capture.ts';
 import { createKafkaSink } from '../../capture/src/kafka-sink.ts';
-import { TOTAL_TPS, VENDORS, heartbeat, nextMessage, poisson } from './traffic.ts';
+import { PEAK_TPS, VENDORS, heartbeat, nextMessage, poisson } from './traffic.ts';
 
 const brokers = process.env.KAFKA_BROKERS ?? 'localhost:59092';
 const instanceId = process.env.INSTANCE_ID ?? 'conn-1';
 const captureOn = (process.env.CAPTURE ?? 'on') !== 'off';
+const tps = Number(process.env.TPS) > 0 ? Number(process.env.TPS) : PEAK_TPS;
 
 const { sink } = createKafkaSink(brokers, 'txn-metrics');
 const capture = new Capture({ instanceId, sink, enabled: captureOn });
@@ -34,7 +37,7 @@ async function decide(): Promise<void> {
 let last = performance.now();
 setInterval(() => {
   const now = performance.now(); const dt = (now - last) / 1000; last = now;
-  for (let n = poisson(TOTAL_TPS * dt); n > 0; n--) void decide();
+  for (let n = poisson(tps * dt); n > 0; n--) void decide();
 }, 10);
 // A network-management heartbeat from each vendor every 60 s, staggered, the first one at start (A-14).
 VENDORS.forEach((v, i) => setTimeout(() => { capture.record(heartbeat(v)); setInterval(() => capture.record(heartbeat(v)), 60000); }, 1000 + i * 12000));
@@ -43,7 +46,7 @@ const RES_NS = 5e6;   // monitorEventLoopDelay reports the timer resolution as p
 const ms = (ns: number) => (Math.max(0, ns - RES_NS) / 1e6).toFixed(2), us = (x: number) => (x / 1000).toFixed(2);
 setInterval(() => {
   const s = capture.stats();
-  console.log(`[sim ${instanceId}] capture ${captureOn ? 'on' : 'off'} | ${(handled / 10).toFixed(0)} msg/s | loop delay ms p50 ${ms(loop.percentile(50))} p99 ${ms(loop.percentile(99))} max ${ms(loop.max)}`
+  console.log(`[sim ${instanceId}] target ${tps} TPS, capture ${captureOn ? 'on' : 'off'} | ${(handled / 10).toFixed(0)} msg/s | loop delay ms p50 ${ms(loop.percentile(50))} p99 ${ms(loop.percentile(99))} max ${ms(loop.max)}`
     + ` | decision lateness ms p50 ${us(late.percentile(50))} p99 ${us(late.percentile(99))} | record() us p99 ${cost.percentile(99)}`
     + ` | captured ${s.captured} dropped ${s.dropped} rejected ${s.rejectedCard + s.rejectedMti} sent ${s.sent} buffered ${s.buffered}`);
   handled = 0; loop.reset(); late = createHistogram(); cost = createHistogram();

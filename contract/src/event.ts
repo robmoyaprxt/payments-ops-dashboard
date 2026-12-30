@@ -2,8 +2,10 @@
 // fields; a breaking change uses a new schema version (R-DATA-07).
 export const SCHEMA_VERSION = 1;
 
-export type MessageClass = 'authorization' | 'financial' | 'advice' | 'reversal' | 'network';
-export type OutcomeClass = 'approved' | 'declined' | 'system_error' | 'format_error' | 'timeout' | 'unmapped';
+export const MESSAGE_CLASSES = ['authorization', 'financial', 'advice', 'reversal', 'network'] as const;
+export const OUTCOME_CLASSES = ['approved', 'declined', 'system_error', 'format_error', 'timeout', 'unmapped'] as const;
+export type MessageClass = (typeof MESSAGE_CLASSES)[number];
+export type OutcomeClass = (typeof OUTCOME_CLASSES)[number];
 
 // One message processed by the connector, as it travels on the topic. Only these fields exist (R-DATA-01).
 export interface TxnEvent {

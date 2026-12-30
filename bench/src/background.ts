@@ -22,24 +22,10 @@ export function startHealthTicker(writer: pg.Pool, startedAt: string): () => voi
 const TENANTS = Array.from({ length: 50 }, (_, i) => ({ id: `t${String(i + 1).padStart(2, '0')}`, w: i < 4 ? 15 : 2, v: `v${(i % 5) + 1}` }));
 const pick = () => { let r = Math.random() * 152; for (const t of TENANTS) { r -= t.w; if (r < 0) return t; } return TENANTS[49]; };
 
-// The split rollup upsert and the histogram helpers moved to the ingest service (ingest/src/rollup.ts); the benchmark
-// writer uses the same statement the product runs.
-import { BUCKETS, H, hCount, ROLLUP_UPSERT as splitUpsert } from '../../ingest/src/rollup.ts';
+// The rollup update the writer runs is the product's own (ingest/src/rollup.ts): the same statement, in the same transaction.
+import { EVENTS_WITH_ROLLUPS } from '../../ingest/src/batch.ts';
 
-// Wide design as first drafted (experiment): one table, count and histogram per row.
-const rollupUpsert = `
-  agg AS (
-    SELECT date_trunc('minute', event_time) AS minute, coalesce(tenant_id, '~none') AS tenant_id, vendor_id, message_class, outcome_class,
-           count(*)::int AS n,
-           ${BUCKETS.map((i) => `count(*) FILTER (WHERE latency_ms IS NOT NULL AND width_bucket(ln(greatest(latency_ms, 1)::float8), 0, ln(30000::float8), 60) = ${i})::int AS h${i}`).join(',\n           ')}
-      FROM ins GROUP BY 1, 2, 3, 4, 5)
-  INSERT INTO txn_rollup_wide_1m (minute, tenant_id, vendor_id, message_class, outcome_class, n, ${H})
-  SELECT minute, tenant_id, vendor_id, message_class, outcome_class, n, ${H} FROM agg
-  ON CONFLICT (minute, tenant_id, vendor_id, message_class, outcome_class) DO UPDATE SET
-    n = txn_rollup_wide_1m.n + EXCLUDED.n, ${BUCKETS.map((i) => `h${i} = txn_rollup_wide_1m.h${i} + EXCLUDED.h${i}`).join(', ')}`;
-
-export function startWriter(writer: pg.Pool, rowsPerSecond: number, mode: 'none' | 'wide' | 'split' = 'none') {
-  const withRollup = mode !== 'none';
+export function startWriter(writer: pg.Pool, rowsPerSecond: number) {
   const lat: number[] = [];
   let inserted = 0, errors = 0, errSample = '';
   // One ingest batch. ageMs > 0 inserts late events (event time ageMs in the past), as after a Kafka outage.
@@ -52,17 +38,11 @@ export function startWriter(writer: pg.Pool, rowsPerSecond: number, mode: 'none'
       tn.push(t.id); vn.push(t.v); fam.push(['purchase', 'withdrawal', 'transfer'][Math.floor(Math.random() * 3)]);
       lms.push(Math.max(1, Math.round(80 * Math.exp(0.55 * (Math.random() + Math.random() + Math.random() - 1.5) * 2))));
     }
-    const insert = `INSERT INTO txn_event (event_id, event_time, tenant_id, vendor_id, instance_id, mti, message_class, family,
-                              outcome_code, outcome_class, amount_minor, currency, latency_ms)
-       SELECT id, ts, ten, ven, 'conn-1', '0200', 'financial', fam, '00', 'approved', 4000, 'USD', l
-         FROM unnest($1::uuid[], $2::timestamptz[], $3::text[], $4::text[], $5::text[], $6::int[]) AS u(id, ts, ten, ven, fam, l)
-       ON CONFLICT (event_id, event_time) DO NOTHING`;
-    // Only rows actually inserted count toward the rollup, in the same statement and transaction (R-DATA-03).
-    const sql = withRollup
-      ? `WITH ins AS (${insert} RETURNING event_time, tenant_id, vendor_id, message_class, family, outcome_class, latency_ms), ${(mode === 'split' ? splitUpsert : rollupUpsert).trimStart()}`
-      : insert + ' RETURNING event_id';
-    const r = await writer.query(sql, [ids, times, tn, vn, fam, lms]);
-    return withRollup ? ids.length : (r.rowCount ?? 0);
+    // The product's insert, with a plain approved financial request for every row (the event mix does not matter to the load).
+    const n_ = ids.length, same = (v: unknown) => Array.from({ length: n_ }, () => v);
+    await writer.query(EVENTS_WITH_ROLLUPS, [ids, times, same(1), tn, vn, same('conn-1'), same('0200'), same('financial'), fam, same('00'), same('approved'),
+      same(4000), same('USD'), lms]);
+    return n_;
   };
   let h: ReturnType<typeof setInterval> | undefined;
   const start = () => {

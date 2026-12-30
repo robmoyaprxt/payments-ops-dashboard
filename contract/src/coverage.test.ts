@@ -20,16 +20,18 @@ test('a minute with events but no health events is partial, never zero; with nei
   assert.equal(past({ he: 0, hasEvents: false }), 'no_data');
 });
 
-test('for the current minute only the health events due so far are required', () => {
+test('for the current minute only the health events due so far, less the travel time, are required', () => {
   const at = (s: number, he: number) => minuteState({ he, drops: false, hasEvents: true, minuteStartMs: MIN, nowMs: MIN + s * 1000 });
-  assert.equal(at(30, 5), 'complete');    // 6 due, 10/12 of 6 rounded down is 5
-  assert.equal(at(30, 4), 'partial');
-  assert.equal(at(59, 9), 'complete');    // 11 due, requires 9
+  assert.equal(at(40, 6), 'complete');    // 40 s - 10 s = 30 s: 6 due, 10/12 of 6 rounded down is 5
+  assert.equal(at(40, 4), 'partial');
+  assert.equal(at(59, 9), 'complete');    // 49 s: 9 due, requires 7
 });
 
-test('in the first 5 s of the current minute nothing is due yet, so it is not marked partial', () => {
+test('the first 15 s of the current minute are not judged: a minute is not flashed as partial while its first health events arrive', () => {
   const at = (s: number, he: number, drops = false) => minuteState({ he, drops, hasEvents: true, minuteStartMs: MIN, nowMs: MIN + s * 1000 });
   assert.equal(at(2, 0), 'complete');
-  assert.equal(at(2, 0, true), 'partial');
-  assert.equal(at(6, 0), 'partial');   // one was due and none arrived
+  assert.equal(at(14, 0), 'complete');
+  assert.equal(at(2, 0, true), 'partial');   // drops always count
+  assert.equal(at(20, 0), 'partial');        // 10 s due after the travel time: one should have arrived
+  assert.equal(at(20, 2), 'complete');
 });

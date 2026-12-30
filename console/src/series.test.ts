@@ -36,3 +36,13 @@ test('figures use the two denominators of R-VIEW-04 and show unmapped separately
   assert.equal(f.volume, 100); assert.equal(f.approvalRate, 80 / 90); assert.equal(f.failureRate, 8 / 100); assert.equal(f.unmapped, 2);
   assert.equal(figures({}).approvalRate, null);
 });
+
+test('the bucket that holds the current minute is in progress, and is not judged partial while its first health events arrive', () => {
+  const vs = load([{ t: END - 60000, c: { approved: 9 }, h: [] }, { t: END, c: { approved: 2 }, h: [] }], [{ t: END - 60000, he: 12 }]);
+  vs.apply({ mode: 'poll', window: [iso(END - 240000), iso(END + 60000)], breakdowns: { vendor: {}, outcome: {}, messageClass: {}, family: {} }, list: [], status,
+    minutes: [{ m: iso(END), c: { approved: 2 }, h: [] }], coverage: [] }, 2);
+  const s = buildSeries(vs, 1, 3, END + 4000);   // 4 s into the current minute, no health event yet
+  assert.deepEqual(s.map((b) => b.inProgress), [false, false, true]);
+  assert.equal(s[2].state, 'complete');
+  assert.equal(s[2].total, 2);
+});

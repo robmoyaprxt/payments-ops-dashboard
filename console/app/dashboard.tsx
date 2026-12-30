@@ -137,7 +137,7 @@ export default function Dashboard() {
             <p className="note">
               {platform ? 'Operator view: all tenants and unroutable traffic. ' : `Tenant view: ${role.slice(7)} only. `}
               Percentiles come from merged latency histograms, within about 8% for a whole window; per-minute p99 of a small tenant is not reliable.
-              Reports poll every 2 s. A minute is shown as zero only when its coverage is complete; otherwise it is marked partial or no data.
+              The page asks for new data every 2 s. The latest minute is drawn lighter while it is in progress. A minute is shown as zero only when its coverage is complete; otherwise it is marked partial or no data.
             </p>
           </>
         )}

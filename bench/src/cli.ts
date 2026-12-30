@@ -2,8 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type pg from 'pg';
 import { makePool, scoped, type View } from './db.ts';
-import { bucketValue } from '../../contract/src/histogram.ts';
-import { isRollup, percentilesFromHistograms, rollupEligible, runPage, statements, windowNow, type Mode, type PageTiming, type QName, type Variant } from '../../api/src/queries.ts';
+import { percentilesFromHistograms, rollupEligible, runPage, statements, windowNow, type Mode, type PageTiming } from '../../api/src/queries.ts';
 import { startHealthTicker, startWriter } from './background.ts';
 import { pct, summary, ms } from './stats.ts';
 import { pageViews, soakViews, tenantViews } from './views.ts';
@@ -11,16 +10,14 @@ import { ViewState } from '../../console/src/merge.ts';
 import { deltacheck, partcheck } from './checks3.ts';
 
 const resultsDir = fileURLToPath(new URL('../results/', import.meta.url));
-mkdirSync(resultsDir + 'plans', { recursive: true });
+mkdirSync(resultsDir, { recursive: true });
 const [cmd = 'help', ...rest] = process.argv.slice(2);
 const flag = (name: string, d: string) => { const i = rest.indexOf(`--${name}`); return i >= 0 ? rest[i + 1] : d; };
-const variant = (flag('variant', 'exact')) as Variant;
 const stamp = () => new Date().toISOString().replace(/[:.]/g, '-');
 const save = (name: string, data: unknown) => writeFileSync(`${resultsDir}${name}-${stamp()}.json`, JSON.stringify(data, null, 1));
 
-// Measurement runs lift the role's 5 s statement timeout so slow queries show their real duration.
-process.env.BENCH_STATEMENT_TIMEOUT ??= flag('timeout-ms', '60000');
-const api = makePool('api', 24);
+// Measurement runs lift the API role's 5 s statement timeout so slow queries show their real duration.
+const api = makePool('api', 24, Number(flag('timeout-ms', '60000')));
 const admin = makePool('admin', 4);
 const writer = makePool('writer', 4);
 
@@ -57,13 +54,16 @@ async function checks() {
   const me = await api.query('SELECT current_user, (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) AS su');
   rec('Connections run as ops_api', me.rows[0].current_user === 'ops_api' && !me.rows[0].su, JSON.stringify(me.rows[0]));
 
-  const total = (await admin.query('SELECT count(*)::int n FROM ops_metrics.txn_event')).rows[0].n;
+  // Counts that are compared with each other stop at events older than 10 s, so rows still arriving through ingest cannot make
+  // two reads of the same data differ (the product database receives live traffic).
+  const cutoff = new Date(Date.now() - 10000).toISOString();
+  const total = (await admin.query('SELECT count(*)::int n FROM ops_metrics.txn_event WHERE event_time < $1', [cutoff])).rows[0].n;
   const noScope = await scoped(api, null, (c) => c.query('SELECT count(*)::int n FROM txn_event'));
   rec('Query without scope returns zero rows (R-SEC-02)', noScope.rows[0].n === 0, `${noScope.rows[0].n} rows`);
-  const plat = await scoped(api, { name: 'p', scope: 'platform' }, (c) => c.query('SELECT count(*)::int n FROM txn_event'));
+  const plat = await scoped(api, { name: 'p', scope: 'platform' }, (c) => c.query('SELECT count(*)::int n FROM txn_event WHERE event_time < $1', [cutoff]));
   rec('Platform scope sees every row, including events with no tenant', plat.rows[0].n === total, `${plat.rows[0].n} of ${total}`);
-  const t10 = (await admin.query(`SELECT count(*)::int n FROM ops_metrics.txn_event WHERE tenant_id = 't10'`)).rows[0].n;
-  const own = await scoped(api, { name: 't', scope: 'tenant', tenant: 't10' }, (c) => c.query('SELECT count(*)::int n FROM txn_event'));
+  const t10 = (await admin.query(`SELECT count(*)::int n FROM ops_metrics.txn_event WHERE tenant_id = 't10' AND event_time < $1`, [cutoff])).rows[0].n;
+  const own = await scoped(api, { name: 't', scope: 'tenant', tenant: 't10' }, (c) => c.query('SELECT count(*)::int n FROM txn_event WHERE event_time < $1', [cutoff]));
   rec('Tenant t10 sees exactly its own rows', own.rows[0].n === t10, `${own.rows[0].n} of ${t10}`);
   const cross = await scoped(api, { name: 't', scope: 'tenant', tenant: 't10' }, (c) => c.query(`SELECT count(*)::int n FROM txn_event WHERE tenant_id = 't01'`));
   rec('Tenant t10 asking directly for t01 gets zero rows', cross.rows[0].n === 0, `${cross.rows[0].n} rows`);
@@ -80,9 +80,8 @@ async function checks() {
   // Every table, without scope, on a connection that has held a tenant scope before (the setting is then '', not NULL)
   const one2 = makePool('api', 1);
   await scoped(one2, { name: 't', scope: 'tenant', tenant: 't10' }, (c) => c.query('SELECT 1'));
-  for (const t of ['txn_event', 'source_registry', 'vendor_link', 'instance_health', 'txn_rollup_1m', 'txn_rollup_lat_1m', 'txn_rollup_fam_1m', 'txn_rollup_wide_1m']) {
+  for (const t of ['txn_event', 'source_registry', 'vendor_link', 'instance_health', 'txn_rollup_1m', 'txn_rollup_lat_1m', 'txn_rollup_fam_1m']) {
     const n = await scoped(one2, null, (c) => c.query(`SELECT count(*)::int n FROM ${t}`)).then((r) => r.rows[0].n, () => -1);
-    if (n === -1 && t.startsWith('txn_rollup')) continue; // that rollup table is not built
     rec(`No scope on a reused connection returns zero rows: ${t}`, n === 0, `${n} rows`);
   }
   await one2.end();
@@ -111,7 +110,7 @@ async function checks() {
   // Query results equal a direct count on the events, for every page view
   for (const view of pageViews) {
     const win = stableWindow();
-    const st = statements(view, win, 'rollup2');
+    const st = statements(view, win);
     const rows = await scoped(api, view, (c) => c.query(st.q1![0].text, st.q1![0].values));
     const sum = rows.rows.reduce((a, r) => a + r.n, 0);
     const where = [view.tenant && `tenant_id = '${view.tenant}'`, view.vendor && `vendor_id = '${view.vendor}'`, view.family && `family = '${view.family}'`,
@@ -136,14 +135,14 @@ async function page() {
   const stopTicker = startHealthTicker(writer, await seedStartedAt());
   const out: unknown[] = [];
   const before = await windowInfo();
-  console.log(`variant=${variant} runs=${runs} warmup=${warm} rowsInWindow=${before.rowsInWindow} seedAge=${before.seedAgeMin} min\n`);
+  console.log(`runs=${runs} warmup=${warm} rowsInWindow=${before.rowsInWindow} seedAge=${before.seedAgeMin} min\n`);
   const row = (label: string, xs: number[]) => `${label.padEnd(8)} p50 ${ms(pct(xs, 0.5)).padStart(6)}  p95 ${ms(pct(xs, 0.95)).padStart(6)}  max ${ms(Math.max(...xs)).padStart(6)} ms`;
   for (const view of views) {
-    const res: Record<string, unknown> = { view, variant, rollup: rollupEligible(view) };
+    const res: Record<string, unknown> = { view, rollup: rollupEligible(view) };
     for (const mode of ['full', 'poll'] as Mode[]) {
-      for (let i = 0; i < warm; i++) await runPage(api, view, variant, mode);
+      for (let i = 0; i < warm; i++) await runPage(api, view, { mode, sizes: true });
       const pages: PageTiming[] = [];
-      for (let i = 0; i < runs; i++) pages.push(await runPage(api, view, variant, mode));
+      for (let i = 0; i < runs; i++) pages.push(await runPage(api, view, { mode, sizes: true }));
       const ok = pages.filter((p) => !p.error), errs = pages.filter((p) => p.error);
       const names = Object.keys(ok[0]?.parts ?? {});
       const target = mode === 'poll' ? 250 : rollupEligible(view) ? 1000 : undefined;
@@ -160,184 +159,87 @@ async function page() {
     out.push(res);
   }
   const after = await windowInfo();
-  save(`page3-${variant}`, { variant, runs, warmup: warm, before, after, views: out });
-  stopTicker();
-}
-
-// ---------------------------------------------------------------------------------------------- serial
-// Diagnosis only: each query of the page run alone, so its own cost can be told apart from contention
-// between the five parallel queries.
-async function serial() {
-  const runs = Number(flag('runs', '10'));
-  const stopTicker = startHealthTicker(writer, await seedStartedAt());
-  const out: unknown[] = [];
-  for (const view of pageViews) {
-    const names = Object.keys(statements(view, windowNow(), variant)) as QName[];
-    const times: Record<string, number[]> = Object.fromEntries(names.map((n) => [n, []]));
-    for (let r = 0; r < runs + 2; r++) {
-      const st = statements(view, windowNow(), variant);
-      for (const n of names) {
-        const t = performance.now();
-        try { await scoped(api, view, async (c) => { await c.query("SELECT set_config('statement_timeout', $1, true)", [process.env.BENCH_STATEMENT_TIMEOUT]); for (const s of st[n]!) await c.query(s.text, s.values); }); } catch (e) { console.log(n, (e as Error).message); }
-        if (r >= 2) times[n].push(performance.now() - t);
-      }
-    }
-    console.log(`== ${view.name} (each query alone, ${runs} runs)  ` + names.map((n) => `${n} p50 ${ms(pct(times[n], 0.5))} max ${ms(Math.max(...times[n]))}`).join(' | '));
-    out.push({ view: view.name, variant, alone: Object.fromEntries(names.map((n) => [n, summary(times[n])])) });
-  }
-  save(`serial-${variant}`, out);
+  save('page3', { runs, warmup: warm, before, after, views: out });
   stopTicker();
 }
 
 // ----------------------------------------------------------------------------------------- rollupcheck
-// The rollup must agree with the events: same groups, same counts, same histograms, same percentiles.
+// The rollups must agree with the events: same groups, same counts, same histograms, same breakdowns, close percentiles.
 async function rollupcheck() {
   const out: { check: string; ok: boolean; detail: string }[] = [];
   const rec = (check: string, ok: boolean, detail: string) => { out.push({ check, ok, detail }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${check}: ${detail}`); };
-  const split = variant === 'rollup2';
-  const cntT = split ? 'txn_rollup_1m' : 'txn_rollup_wide_1m', latT = split ? 'txn_rollup_lat_1m' : 'txn_rollup_wide_1m';
   const H = Array.from({ length: 62 }, (_, i) => `h${i}`);
-  console.log(`rollup variant: ${variant} (counts: ${cntT}, histograms: ${latT})`);
   const maxMin = (await admin.query(`SELECT date_trunc('minute', max(event_time)) AS m FROM ops_metrics.txn_event`)).rows[0].m;
   const agg = `SELECT date_trunc('minute', event_time) AS minute, coalesce(tenant_id, '~none') AS tenant_id, vendor_id, message_class, outcome_class, count(*)::int AS n
                  FROM ops_metrics.txn_event WHERE event_time < $1 GROUP BY 1, 2, 3, 4, 5`;
-  const mism = await admin.query(`SELECT count(*)::int AS groups_events, (SELECT count(*)::int FROM ops_metrics.${cntT} WHERE minute < $1) AS groups_rollup,
+  const mism = await admin.query(`SELECT count(*)::int AS groups_events, (SELECT count(*)::int FROM ops_metrics.txn_rollup_1m WHERE minute < $1) AS groups_rollup,
       count(*) FILTER (WHERE e.n IS DISTINCT FROM r.n)::int AS mismatched
-      FROM (${agg}) e FULL JOIN (SELECT * FROM ops_metrics.${cntT} WHERE minute < $1) r USING (minute, tenant_id, vendor_id, message_class, outcome_class)`, [maxMin]);
+      FROM (${agg}) e FULL JOIN (SELECT * FROM ops_metrics.txn_rollup_1m WHERE minute < $1) r USING (minute, tenant_id, vendor_id, message_class, outcome_class)`, [maxMin]);
   const m = mism.rows[0];
   rec('Rollup groups and counts equal the events', m.mismatched === 0 && m.groups_events === m.groups_rollup, JSON.stringify(m));
-  const tot = await admin.query(`SELECT (SELECT count(*)::int FROM ops_metrics.txn_event WHERE event_time < $1) AS events, (SELECT sum(n)::int FROM ops_metrics.${cntT} WHERE minute < $1) AS rollup`, [maxMin]);
+  const tot = await admin.query(`SELECT (SELECT count(*)::int FROM ops_metrics.txn_event WHERE event_time < $1) AS events, (SELECT sum(n)::int FROM ops_metrics.txn_rollup_1m WHERE minute < $1) AS rollup`, [maxMin]);
   rec('Total count equals total events', tot.rows[0].events === tot.rows[0].rollup, JSON.stringify(tot.rows[0]));
-  const classFilter = split ? `AND e.message_class IN ('authorization', 'financial')` : '';
   const hist = await admin.query(`SELECT
       (SELECT array_agg(c ORDER BY b) FROM (SELECT g.b, count(e.*) AS c FROM generate_series(0, 61) g(b)
-         LEFT JOIN ops_metrics.txn_event e ON e.latency_ms IS NOT NULL AND e.event_time < $1 ${classFilter}
+         LEFT JOIN ops_metrics.txn_event e ON e.latency_ms IS NOT NULL AND e.event_time < $1 AND e.message_class IN ('authorization', 'financial')
           AND width_bucket(ln(greatest(e.latency_ms, 1)::float8), 0, ln(30000::float8), 60) = g.b GROUP BY g.b) x) AS from_events,
-      (SELECT ARRAY[${H.map((h) => `sum(${h})`).join(', ')}] FROM ops_metrics.${latT} WHERE minute < $1) AS from_rollup`, [maxMin]);
+      (SELECT ARRAY[${H.map((h) => `sum(${h})`).join(', ')}] FROM ops_metrics.txn_rollup_lat_1m WHERE minute < $1) AS from_rollup`, [maxMin]);
   const ha = hist.rows[0].from_events.map(Number), hb = hist.rows[0].from_rollup.map(Number);
   rec('Histogram totals equal, bucket by bucket', ha.length === 62 && ha.every((x: number, i: number) => x === hb[i]), `${ha.reduce((x: number, y: number) => x + y, 0)} latencies in 62 buckets`);
-  if (split) {
-    const lg = await admin.query(`SELECT count(*)::int AS groups_events, (SELECT count(*)::int FROM ops_metrics.txn_rollup_lat_1m WHERE minute < $1) AS groups_rollup,
-        count(*) FILTER (WHERE e.n IS DISTINCT FROM r.n OR e.n IS NULL OR r.n IS NULL)::int AS mismatched
-        FROM (SELECT date_trunc('minute', event_time) AS minute, coalesce(tenant_id, '~none') AS tenant_id, vendor_id, message_class, count(*) FILTER (WHERE latency_ms IS NOT NULL)::int AS n
-                FROM ops_metrics.txn_event WHERE event_time < $1 AND message_class IN ('authorization', 'financial') GROUP BY 1, 2, 3, 4) e
-        FULL JOIN (SELECT * FROM ops_metrics.txn_rollup_lat_1m WHERE minute < $1) r USING (minute, tenant_id, vendor_id, message_class)`, [maxMin]);
-    rec('Histogram table groups and counts equal the events', lg.rows[0].mismatched === 0 && lg.rows[0].groups_events === lg.rows[0].groups_rollup, JSON.stringify(lg.rows[0]));
-    const fg = await admin.query(`SELECT count(*)::int AS groups_events, (SELECT count(*)::int FROM ops_metrics.txn_rollup_fam_1m WHERE minute < $1) AS groups_rollup,
-        count(*) FILTER (WHERE e.n IS DISTINCT FROM r.n)::int AS mismatched
-        FROM (SELECT date_trunc('minute', event_time) AS minute, coalesce(tenant_id, '~none') AS tenant_id, vendor_id, coalesce(family, '~none') AS family, outcome_class, count(*)::int AS n
-                FROM ops_metrics.txn_event WHERE event_time < $1 AND message_class IN ('authorization', 'financial') GROUP BY 1, 2, 3, 4, 5) e
-        FULL JOIN (SELECT * FROM ops_metrics.txn_rollup_fam_1m WHERE minute < $1) r USING (minute, tenant_id, vendor_id, family, outcome_class)`, [maxMin]);
-    rec('Family rollup groups and counts equal the events (authorization and financial)', fg.rows[0].mismatched === 0 && fg.rows[0].groups_events === fg.rows[0].groups_rollup, JSON.stringify(fg.rows[0]));
-    // Page level: the family breakdown and the other breakdowns from the rollups equal the ones from the events
-    for (const view of pageViews.filter(rollupEligible)) {
-      const win = stableWindow();
-      const [r, e] = await Promise.all([runPage(api, view, 'rollup2', 'full', win), runPage(api, view, 'exact', 'full', win)]);
-      const a = r.response!.breakdowns, b = e.response!.breakdowns;
-      const norm = (x: unknown) => JSON.stringify(x, (_k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v));
-      const famOk = norm(a.family) === norm(b.family);
-      // 'exact' reads the events for the same view: the family breakdown must be the same from both paths.
-      rec(`Family breakdown from the rollup equals the events: ${view.name}`, famOk, famOk ? `${Object.keys(a.family).length} families` : `${norm(a.family).slice(0, 200)} vs ${norm(b.family).slice(0, 200)}`);
-      const rest = (x: typeof a) => norm({ vendor: x.vendor, outcome: x.outcome, messageClass: x.messageClass, tenant: x.tenant });
-      rec(`Vendor, outcome, message-class and tenant breakdowns from the rollup equal the events: ${view.name}`, rest(a) === rest(b), rest(a) === rest(b) ? 'equal' : `${rest(a).slice(0, 200)} vs ${rest(b).slice(0, 200)}`);
-      const net = a.messageClass.network;
-      rec(`Rollup breakdowns exclude network messages: ${view.name}`, net === undefined, net ? JSON.stringify(net) : 'no network row');
-    }
-  }
-  // Page level: counts and percentiles through the API role, rollup against exact
+  const lg = await admin.query(`SELECT count(*)::int AS groups_events, (SELECT count(*)::int FROM ops_metrics.txn_rollup_lat_1m WHERE minute < $1) AS groups_rollup,
+      count(*) FILTER (WHERE e.n IS DISTINCT FROM r.n OR e.n IS NULL OR r.n IS NULL)::int AS mismatched
+      FROM (SELECT date_trunc('minute', event_time) AS minute, coalesce(tenant_id, '~none') AS tenant_id, vendor_id, message_class, count(*) FILTER (WHERE latency_ms IS NOT NULL)::int AS n
+              FROM ops_metrics.txn_event WHERE event_time < $1 AND message_class IN ('authorization', 'financial') GROUP BY 1, 2, 3, 4) e
+      FULL JOIN (SELECT * FROM ops_metrics.txn_rollup_lat_1m WHERE minute < $1) r USING (minute, tenant_id, vendor_id, message_class)`, [maxMin]);
+  rec('Histogram table groups and counts equal the events', lg.rows[0].mismatched === 0 && lg.rows[0].groups_events === lg.rows[0].groups_rollup, JSON.stringify(lg.rows[0]));
+  const fg = await admin.query(`SELECT count(*)::int AS groups_events, (SELECT count(*)::int FROM ops_metrics.txn_rollup_fam_1m WHERE minute < $1) AS groups_rollup,
+      count(*) FILTER (WHERE e.n IS DISTINCT FROM r.n)::int AS mismatched
+      FROM (SELECT date_trunc('minute', event_time) AS minute, coalesce(tenant_id, '~none') AS tenant_id, vendor_id, coalesce(family, '~none') AS family, outcome_class, count(*)::int AS n
+              FROM ops_metrics.txn_event WHERE event_time < $1 AND message_class IN ('authorization', 'financial') GROUP BY 1, 2, 3, 4, 5) e
+      FULL JOIN (SELECT * FROM ops_metrics.txn_rollup_fam_1m WHERE minute < $1) r USING (minute, tenant_id, vendor_id, family, outcome_class)`, [maxMin]);
+  rec('Family rollup groups and counts equal the events (authorization and financial)', fg.rows[0].mismatched === 0 && fg.rows[0].groups_events === fg.rows[0].groups_rollup, JSON.stringify(fg.rows[0]));
+
+  // Page level, through the API role: the rollup path against the events path for the same view and window.
+  const norm = (x: unknown) => JSON.stringify(x, (_k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v));
   for (const view of pageViews.filter(rollupEligible)) {
     const win = stableWindow();
-    const ex = statements(view, win, 'exact'), ro = statements(view, win, variant);
-    const [q1e, q1r, q2e, q2r] = await Promise.all([
-      scoped(api, view, (c) => c.query(ex.q1![0].text, ex.q1![0].values)), scoped(api, view, (c) => c.query(ro.q1![0].text, ro.q1![0].values)),
-      scoped(api, view, (c) => c.query(ex.q2![0].text, ex.q2![0].values)), scoped(api, view, (c) => c.query(ro.q2![0].text, ro.q2![0].values))]);
-    const same = q1e.rows.length === q1r.rows.length && q1e.rows.every((r, i) => r.n === q1r.rows[i].n && String(r.minute) === String(q1r.rows[i].minute) && r.outcome_class === q1r.rows[i].outcome_class);
-    rec(`Page counts per minute and outcome class equal: ${view.name}`, same, `${q1e.rows.length} groups`);
-    const head = q2e.rows.find((r) => r.minute === null);
-    const pr = percentilesFromHistograms(q2r.rows as never).window;
+    const [ro, ev] = await Promise.all([runPage(api, view, { win }), runPage(api, view, { win, fromEvents: true })]);
+    const a = ro.response!, b = ev.response!;
+    rec(`Page counts per minute and outcome class equal: ${view.name}`, norm(a.minutes.map((x) => [x.m, x.c])) === norm(b.minutes.map((x) => [x.m, x.c])), `${a.minutes.length} minutes`);
+    rec(`Page histograms per minute equal, bucket by bucket: ${view.name}`, norm(a.minutes.map((x) => [x.m, x.h])) === norm(b.minutes.map((x) => [x.m, x.h])), `${a.minutes.length} minutes`);
+    rec(`Family breakdown from the rollup equals the events: ${view.name}`, norm(a.breakdowns.family) === norm(b.breakdowns.family), `${Object.keys(a.breakdowns.family).length} families`);
+    const rest = (x: typeof a.breakdowns) => norm({ vendor: x.vendor, outcome: x.outcome, messageClass: x.messageClass, tenant: x.tenant });
+    rec(`Vendor, outcome, message-class and tenant breakdowns from the rollup equal the events: ${view.name}`, rest(a.breakdowns) === rest(b.breakdowns), rest(a.breakdowns) === rest(b.breakdowns) ? 'equal' : `${rest(a.breakdowns).slice(0, 200)} vs ${rest(b.breakdowns).slice(0, 200)}`);
+    rec(`Rollup breakdowns exclude network messages: ${view.name}`, a.breakdowns.messageClass.network === undefined, a.breakdowns.messageClass.network ? JSON.stringify(a.breakdowns.messageClass.network) : 'no network row');
+
+    // Whole-window percentiles: merged rollup histograms against the exact percentile_cont of the events.
+    const where = [view.tenant && 'tenant_id = $3', view.vendor && `vendor_id = $${view.tenant ? 4 : 3}`].filter(Boolean).join(' AND ');
+    const exact = await scoped(api, view, (c) => c.query(`SELECT percentile_cont(ARRAY[0.5, 0.95, 0.99]) WITHIN GROUP (ORDER BY latency_ms) AS p FROM txn_event
+        WHERE event_time >= $1 AND event_time < $2 AND message_class IN ('authorization', 'financial') AND latency_ms IS NOT NULL${where ? ' AND ' + where : ''}`,
+        [...win, ...[view.tenant, view.vendor].filter(Boolean)]));
+    const lat = await scoped(api, view, (c) => c.query(`SELECT minute, ARRAY[${H.map((h) => `sum(${h})`).join(', ')}]::bigint[] AS hist FROM txn_rollup_lat_1m
+        WHERE minute >= $1 AND minute < $2 AND message_class IN ('authorization', 'financial')${where ? ' AND ' + where : ''} GROUP BY minute`, [...win, ...[view.tenant, view.vendor].filter(Boolean)]));
+    const pr = percentilesFromHistograms(lat.rows as never).window, ex = exact.rows[0].p as number[];
     const err = (x: number, y: number) => `${(Math.abs(x - y) / y * 100).toFixed(1)}%`;
-    rec(`Whole-window percentiles from the rollup are close to exact: ${view.name}`,
-      [pr.p50 / head.p[0], pr.p95 / head.p[1], pr.p99 / head.p[2]].every((r) => Math.abs(r - 1) < 0.1),
-      `p50 ${head.p[0].toFixed(0)} vs ${pr.p50.toFixed(0)} (${err(pr.p50, head.p[0])}), p95 ${head.p[1].toFixed(0)} vs ${pr.p95.toFixed(0)} (${err(pr.p95, head.p[1])}), p99 ${head.p[2].toFixed(0)} vs ${pr.p99.toFixed(0)} (${err(pr.p99, head.p[2])})`);
+    rec(`Whole-window percentiles from the rollup are close to exact: ${view.name}`, [pr.p50 / ex[0], pr.p95 / ex[1], pr.p99 / ex[2]].every((r) => Math.abs(r - 1) < 0.1),
+      `p50 ${ex[0].toFixed(0)} vs ${pr.p50.toFixed(0)} (${err(pr.p50, ex[0])}), p95 ${ex[1].toFixed(0)} vs ${pr.p95.toFixed(0)} (${err(pr.p95, ex[1])}), p99 ${ex[2].toFixed(0)} vs ${pr.p99.toFixed(0)} (${err(pr.p99, ex[2])})`);
     if (view.scope === 'tenant') {
       const other = view.tenant === 't01' ? 't02' : 't01';
-      for (const t of split ? [cntT, latT, 'txn_rollup_fam_1m'] : [cntT]) {
+      for (const t of ['txn_rollup_1m', 'txn_rollup_lat_1m', 'txn_rollup_fam_1m']) {
         const x = await scoped(api, { ...view, tenant: other }, (c) => c.query(`SELECT count(*)::int AS n FROM ${t} WHERE tenant_id = '${view.tenant}'`));
         rec(`Row-level security on ${t}: tenant ${other} reads nothing of ${view.tenant}`, x.rows[0].n === 0, `${x.rows[0].n}`);
       }
     }
   }
-  for (const t of split ? [cntT, latT, 'txn_rollup_fam_1m'] : [cntT]) {
+  for (const t of ['txn_rollup_1m', 'txn_rollup_lat_1m', 'txn_rollup_fam_1m']) {
     const one = makePool('api', 1);
     await scoped(one, { name: 't', scope: 'tenant', tenant: 't10' }, (c) => c.query('SELECT 1'));
     const nos = await scoped(one, null, (c) => c.query(`SELECT count(*)::int n FROM ${t}`));
     rec(`${t} without scope, on a reused connection, returns zero rows`, nos.rows[0].n === 0, `${nos.rows[0].n}`);
     await one.end();
   }
-  save(`rollupcheck-${variant}`, out);
+  save('rollupcheck', out);
   console.log(`\n${out.filter((r) => r.ok).length} passed, ${out.filter((r) => !r.ok).length} failed`);
-}
-
-// -------------------------------------------------------------------------------------------- accuracy
-async function accuracy() {
-  const out: unknown[] = [];
-  for (const view of pageViews) {
-    const win = windowNow();
-    const ex = statements(view, win, 'exact').q2[0];
-    const hi = statements(view, win, 'hist').q2[0];
-    const [e, h] = await Promise.all([scoped(api, view, (c) => c.query(ex.text, ex.values)), scoped(api, view, (c) => c.query(hi.text, hi.values))]);
-    const exact = new Map<string, { p: number[]; n: number }>(e.rows.map((r) => [String(r.minute), { p: r.p, n: r.n }]));
-    const errs: Record<string, number[]> = { p50: [], p95: [], p99: [] };
-    const big: Record<string, number[]> = { p50: [], p95: [], p99: [] };
-    let headline: Record<string, string> = {};
-    for (const r of h.rows) {
-      const x = exact.get(String(r.minute));
-      if (!x) continue;
-      const hv = [bucketValue(r.b50), bucketValue(r.b95), bucketValue(r.b99)];
-      ['p50', 'p95', 'p99'].forEach((k, i) => {
-        const err = Math.abs(hv[i] - x.p[i]) / x.p[i];
-        if (r.minute === null) headline[k] = `exact ${x.p[i].toFixed(0)} ms, histogram ${hv[i].toFixed(0)} ms, error ${(err * 100).toFixed(1)}%`;
-        else { errs[k].push(err); if (x.n >= 200) big[k].push(err); }
-      });
-    }
-    const f = (xs: number[]) => (xs.length ? `p95 ${(pct(xs, 0.95) * 100).toFixed(1)}%, max ${(Math.max(...xs) * 100).toFixed(1)}%` : 'n/a');
-    console.log(`== ${view.name}\n  whole window: ${JSON.stringify(headline)}`);
-    for (const k of ['p50', 'p95', 'p99']) console.log(`  per minute ${k}: all ${errs[k].length} minutes: ${f(errs[k])}; minutes with >=200 events (${big[k].length}): ${f(big[k])}`);
-    out.push({ view: view.name, headline, perMinute: Object.fromEntries(['p50', 'p95', 'p99'].map((k) => [k, { minutes: errs[k].length, p95err: pct(errs[k], 0.95), maxErr: Math.max(...errs[k]), minutes200: big[k].length, p95err200: pct(big[k], 0.95), maxErr200: Math.max(...big[k]) }])) });
-  }
-  save('accuracy', out);
-}
-
-// ------------------------------------------------------------------------------------------------ plans
-function walk(node: any, f: (n: any) => void) { f(node); for (const c of node.Plans ?? []) walk(c, f); }
-async function plans() {
-  const stopTicker = startHealthTicker(writer, await seedStartedAt());
-  const out: unknown[] = [];
-  for (const view of pageViews) {
-    const st = statements(view, windowNow(), variant);
-    for (const [q, list] of Object.entries(st)) {
-      for (const [i, s] of list.entries()) {
-        const label = `${variant}-${view.name.replace(/[^a-z0-9]+/gi, '_')}-${q}${list.length > 1 ? '-' + (i + 1) : ''}`;
-        const json = await scoped(api, view, (c) => c.query(`EXPLAIN (ANALYZE, BUFFERS, SETTINGS, FORMAT JSON) ${s.text}`, s.values));
-        const text = await scoped(api, view, (c) => c.query(`EXPLAIN (ANALYZE, BUFFERS, SETTINGS) ${s.text}`, s.values));
-        writeFileSync(`${resultsDir}plans/${label}.txt`, text.rows.map((r) => r['QUERY PLAN']).join('\n') + '\n');
-        const root = json.rows[0]['QUERY PLAN'][0];
-        let parts = 0, planned = 0, launched = 0; const scanned = new Set<string>(); let subplansRemoved = 0; const nodeTypes = new Set<string>();
-        walk(root.Plan, (n) => {
-          nodeTypes.add(n['Node Type']);
-          if (n['Relation Name'] && /^(txn_event|txn_rollup_1m|txn_rollup_lat_1m|txn_rollup_wide_1m|instance_health)_p/.test(n['Relation Name'])) scanned.add(n['Relation Name']);
-          if (n['Subplans Removed']) subplansRemoved += n['Subplans Removed'];
-          if (n['Node Type'] === 'Gather' || n['Node Type'] === 'Gather Merge') { planned += n['Workers Planned']; launched += n['Workers Launched'] ?? 0; }
-        });
-        parts = scanned.size;
-        out.push({ label, view: view.name, query: q, execMs: root['Execution Time'], planMs: root['Planning Time'], partitionsScanned: parts, subplansRemovedAtPlanTime: subplansRemoved,
-          workersPlanned: planned, workersLaunched: launched, jitMs: root.JIT?.Timing?.Total ?? 0, nodes: [...nodeTypes].join(', ') });
-        console.log(`${label.padEnd(70)} exec ${String(Math.round(root['Execution Time'])).padStart(5)} ms  partitions ${String(parts).padStart(2)}  workers ${launched}/${planned}  jit ${Math.round(root.JIT?.Timing?.Total ?? 0)} ms`);
-      }
-    }
-  }
-  save(`plans-${variant}`, out);
-  stopTicker();
 }
 
 // ------------------------------------------------------------------------------------------------- soak
@@ -358,9 +260,9 @@ async function soak() {
   const views = set === 'tenants' ? tenantViews : soakViews;
   const pool = makePool('api', poolSize);
   const stopTicker = startHealthTicker(writer, await seedStartedAt());
-  const w = startWriter(writer, rps, variant === 'rollup2' ? 'split' : variant === 'rollup' ? 'wide' : 'none');
+  const w = startWriter(writer, rps);
   const before = await windowInfo();
-  console.log(`soak: set ${set}, ${views.length} viewers, ${seconds}s (+${warm}s warm-up), polls every 2 s, reload every ${reloadMs / 1000} s, ${rps} rows/s inserted, API pool ${poolSize}, variant ${variant}, rowsInWindow ${before.rowsInWindow}, seedAge ${before.seedAgeMin} min`);
+  console.log(`soak: set ${set}, ${views.length} viewers, ${seconds}s (+${warm}s warm-up), polls every 2 s, reload every ${reloadMs / 1000} s, ${rps} rows/s inserted, API pool ${poolSize}, rowsInWindow ${before.rowsInWindow}, seedAge ${before.seedAgeMin} min`);
   const t0 = performance.now();
   const measured = () => performance.now() - t0 > warm * 1000;
   let seq = 0;
@@ -379,7 +281,7 @@ async function soak() {
       if (pollBusy) { if (measured()) st.pollSkipped++; return; }
       pollBusy = true;
       const n = ++seq, t = performance.now(), m = measured();
-      void runPage(pool, view, variant, 'poll').then((p) => {
+      void runPage(pool, view, { mode: 'poll', sizes: true }).then((p) => {
         pollBusy = false;
         if (p.error) { if (m) { st.pollErrors++; st.errSample = p.error; } return; }
         state.apply(p.response!, n);
@@ -392,7 +294,7 @@ async function soak() {
       if (reloadBusy) { if (measured()) st.reloadSkipped++; return; }
       reloadBusy = true;
       const n = ++seq, t = performance.now(), m = measured();
-      void runPage(pool, view, variant, 'full').then((p) => {
+      void runPage(pool, view, { mode: 'full', sizes: true }).then((p) => {
         reloadBusy = false;
         if (p.error) { if (m) { st.reloadErrors++; st.errSample = p.error; } return; }
         state.apply(p.response!, n);
@@ -401,7 +303,7 @@ async function soak() {
     };
     const open = () => {
       const n = ++seq, t = performance.now();
-      void runPage(pool, view, variant, 'full').then((p) => {
+      void runPage(pool, view, { mode: 'full', sizes: true }).then((p) => {
         st.first.push(performance.now() - t);
         if (p.error) { st.reloadErrors++; st.errSample = p.error; } else { state.apply(p.response!, n); st.fullBytes.push(p.jsonBytes!); st.fullGzip.push(p.gzipBytes!); }
         poll();
@@ -433,7 +335,7 @@ async function soak() {
   console.log(`response size: full p50 ${Math.round(pct(fb, 0.5) / 1024)} KB JSON (max ${Math.round(Math.max(...fb) / 1024)}), ${Math.round(pct(fg, 0.5) / 1024)} KB gzip (max ${Math.round(Math.max(...fg) / 1024)}); poll p50 ${Math.round(pct(pb, 0.5) / 1024)} KB JSON`);
   console.log(`writer: ${ws.batches} batches, ${ws.inserted} rows inserted, ${ws.errors} errors${ws.errors ? ' (' + ws.errSample + ')' : ''}, batch p50 ${ms(pct(ws.lat, 0.5))} ms, p95 ${ms(pct(ws.lat, 0.95))} ms, max ${ms(Math.max(...ws.lat))} ms`);
   const after = await windowInfo();
-  save(`soak3-${variant}-${set}`, { variant, set, viewers: views.length, seconds, warm, rps, poolSize, reloadMs, before, after,
+  save(`soak3-${set}`, { set, viewers: views.length, seconds, warm, rps, poolSize, reloadMs, before, after,
     polls: { ...ps, done: polls.length, perSecond: polls.length / seconds, demandPerSecond: views.length / 2, skipped: pollSkipped, skippedPct: skipPct, errors: pollErrors },
     reloads: { ...rs, slowestQueryOver5s: over5, errors: reloadErrors, skipped: reloadSkipped }, firstLoads: fs,
     sizes: { fullJsonP50: pct(fb, 0.5), fullJsonMax: Math.max(...fb), fullGzipP50: pct(fg, 0.5), fullGzipMax: Math.max(...fg), pollJsonP50: pct(pb, 0.5) },
@@ -452,17 +354,23 @@ if (['soak', 'deltacheck', 'partcheck', 'page', 'serial', 'plans'].includes(cmd)
   process.exit(2);
 }
 
+// Commands that write (the writer inserts rows, the health ticker adds health events, partcheck creates and drops partitions)
+// never run against the default database, the phase 2 benchmark database, which is kept as the record of the measurements.
+// Name the target on purpose: BENCH_DB_PORT=55433 BENCH_ENV_FILE=../.env for the product stack, or BENCH_DB_PORT=55432 to
+// rerun the phase 2 benchmark on purpose. BENCH_DB_NAME names another database on the same server (default ops).
+if (['soak', 'deltacheck', 'partcheck', 'page'].includes(cmd) && !process.env.BENCH_DB_PORT) {
+  console.error(`${cmd} writes to the database (rows or health events). Set BENCH_DB_PORT (and BENCH_ENV_FILE) to choose the target.`);
+  process.exit(2);
+}
+
 try {
   if (cmd === 'checks') await checks();
   else if (cmd === 'page') await page();
-  else if (cmd === 'serial') await serial();
   else if (cmd === 'rollupcheck') await rollupcheck();
-  else if (cmd === 'accuracy') await accuracy();
-  else if (cmd === 'plans') await plans();
   else if (cmd === 'soak') await soak();
   else if (cmd === 'deltacheck') await deltacheck({ api, admin, writer, save, seedStartedAt });
   else if (cmd === 'partcheck') await partcheck({ api, admin, writer, save });
-  else console.log('usage: node src/cli.ts checks | page | serial | accuracy | plans | soak | deltacheck | partcheck [--variant exact|hist|rollup|rollup2] [--runs N] [--only i,j] [--set mixed|tenants] [--seconds N] [--rps N] [--pool N]');
+  else console.log('usage: node src/cli.ts checks | rollupcheck | page [--only i,j] [--runs N] | soak [--set mixed|tenants] [--seconds N] [--rps N] | deltacheck | partcheck');
 } finally {
   await Promise.all([api.end(), admin.end(), writer.end()]);
 }

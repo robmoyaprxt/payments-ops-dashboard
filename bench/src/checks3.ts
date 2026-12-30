@@ -56,10 +56,10 @@ export async function deltacheck(ctx: { api: pg.Pool; admin: pg.Pool; writer: pg
   // full load: every minute, the totals, the percentiles, the coverage and the list must be equal.
   const views = [pageViews[0], pageViews[2], pageViews[5], pageViews[8]];
   const stopTicker = startHealthTicker(writer, await ctx.seedStartedAt());
-  const w = startWriter(writer, 150, 'split');
+  const w = startWriter(writer, 150);
   let seq = 0;
   const states = views.map(() => new ViewState());
-  await Promise.all(views.map(async (v, i) => { const n = ++seq; const p = await runPage(api, v, 'rollup2', 'full'); if (p.error) throw new Error(p.error); states[i].apply(p.response!, n); }));
+  await Promise.all(views.map(async (v, i) => { const n = ++seq; const p = await runPage(api, v, { mode: 'full', sizes: true }); if (p.error) throw new Error(p.error); states[i].apply(p.response!, n); }));
   let lateMinutes: string[] = [];
   let opBeforeReload = 0;
   const reloadInfo: { view: string; keptFromNewerPolls: number }[] = [];
@@ -76,7 +76,7 @@ export async function deltacheck(ctx: { api: pg.Pool; admin: pg.Pool; writer: pg
       opBeforeReload = opLateCount();
       reloads = views.map(async (v, i) => {
         const n = ++seq;
-        const p = await runPage(api, v, 'rollup2', 'full');
+        const p = await runPage(api, v, { mode: 'full', sizes: true });
         if (p.error) throw new Error(p.error);
         // Minutes of this reload's last 5 that a poll started after it has already written
         const kept = [...states[i].minutes.entries()].filter(([k, h]) => k >= iso(Date.parse(p.response!.window[1]) - 5 * 60e3) && h.seq > n).length;
@@ -84,19 +84,19 @@ export async function deltacheck(ctx: { api: pg.Pool; admin: pg.Pool; writer: pg
         reloadInfo.push({ view: v.name, keptFromNewerPolls: kept });
       });
     }
-    await Promise.all(views.map(async (v, i) => { const n = ++seq; const p = await runPage(api, v, 'rollup2', 'poll'); if (p.error) throw new Error(p.error); states[i].apply(p.response!, n); }));
+    await Promise.all(views.map(async (v, i) => { const n = ++seq; const p = await runPage(api, v, { mode: 'poll', sizes: true }); if (p.error) throw new Error(p.error); states[i].apply(p.response!, n); }));
     await sleep(Math.max(0, 2000 - (performance.now() - t)));
   }
   await Promise.all(reloads);
   w.stop(); stopTicker();
   await sleep(2500);
-  await Promise.all(views.map(async (v, i) => { const n = ++seq; const p = await runPage(api, v, 'rollup2', 'poll'); if (p.error) throw new Error(p.error); states[i].apply(p.response!, n); }));
+  await Promise.all(views.map(async (v, i) => { const n = ++seq; const p = await runPage(api, v, { mode: 'poll', sizes: true }); if (p.error) throw new Error(p.error); states[i].apply(p.response!, n); }));
   const opAfter = opLateCount();
   const late = (await admin.query(`SELECT count(*)::int AS n FROM ops_metrics.txn_event WHERE date_trunc('minute', event_time) = ANY($1::timestamptz[])
        AND message_class IN ('authorization', 'financial') AND outcome_class = 'approved'`, [lateMinutes])).rows[0].n;
   for (const [i, v] of views.entries()) {
     const fresh = new ViewState();
-    const p = await runPage(api, v, 'rollup2', 'full');
+    const p = await runPage(api, v, { mode: 'full', sizes: true });
     fresh.apply(p.response!, 0);
     const keys = new Set([...states[i].minutes.keys(), ...fresh.minutes.keys()]);
     let diff = 0, sample = '';

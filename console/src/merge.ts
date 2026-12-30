@@ -6,7 +6,7 @@
 // by a response whose request started later than the one that last wrote it. A reload runs in the background while
 // polls go on, so a reload that started before a poll and finished after it does not overwrite the poll's minutes.
 // Minutes older than 24 hours before the newest window end are dropped.
-import { bucketValue } from '../../contract/src/histogram.ts';
+import { percentileFromHistogram } from '../../contract/src/histogram.ts';
 import type { Breakdowns, MinuteData, PageResponse, PageStatus } from '../../contract/src/page.ts';
 
 interface Held<T> { seq: number; v: T }
@@ -71,7 +71,6 @@ export function histPercentiles(minutes: (MinuteData | null | undefined)[]) {
 }
 
 export function percentiles(h: number[]) {
-  const tot = h.reduce((a, b) => a + b, 0);
-  const pick = (q: number) => { let cum = 0; for (let b = 0; b < h.length; b++) { cum += h[b]; if (tot > 0 && cum >= q * tot) return bucketValue(b); } return NaN; };
-  return { latencyCount: tot, p50: pick(0.5), p95: pick(0.95), p99: pick(0.99) };
+  const latencyCount = h.reduce((a, b) => a + b, 0);
+  return { latencyCount, p50: percentileFromHistogram(h, 0.5), p95: percentileFromHistogram(h, 0.95), p99: percentileFromHistogram(h, 0.99) };
 }
