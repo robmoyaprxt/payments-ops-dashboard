@@ -597,7 +597,7 @@ Notes:
 - The 1 s cache (R-LOAD-03) is design only. The phase 2 slice rule moved it in; after the third round Roberto moved it back, because it does not help distinct views, the case that missed (D-03).
 - Delta polling with background reloads (D-03) is built, with the merge rule of `bench/src/client.ts`.
 - The three rollups (D-06) and the transaction-list index (D-07) are built: the Q-02 rule triggered. The schema is in `db/schema`.
-- Incident buttons: vendor slowdown and vendor silent. The system-error spike is left out.
+- Incident button: vendor slowdown only. The vendor-silent button, extra charts and the system-error spike are future work. The disconnected and unknown vendor statuses (R-VIEW-08) are checked by an automated test that stops a vendor's heartbeats, not by a button.
 - The quiet-flag baseline and the audit entry are design only, no code. The cache key is built with the cache.
 
 Tests that must run, with results in the README:
@@ -609,7 +609,7 @@ Tests that must run, with results in the README:
 5. An event with a card number is rejected or stripped.
 6. 750 TPS burst: authorization latency and event-loop delay unaffected, recovery without manual action.
 
-If time runs out, cut in this order: extra charts, then incident buttons. The tests are never cut.
+If time runs out, cut in this order: the vendor-slowdown button, then the "24 h" breakdown figures (the "last 5 min" figures stay). The six tests are never cut. The task list is `tasks.md`.
 
 ## 7. Measured in phase 2, and what it means for capacity
 

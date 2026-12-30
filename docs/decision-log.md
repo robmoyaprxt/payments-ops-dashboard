@@ -18,6 +18,7 @@ Design decisions are in `.kiro/specs/payments-ops-dashboard/design.md` (D-xx). T
 | 2026-12-29 ~18:15 | 2 Measurement (third independent review) | Claude Code | Claude Opus 5.6 | Review of the phase 2 results and spec changes, with extra read-only runs on the benchmark database. Seven points, given to Kiro by Roberto |
 | 2026-12-29 18:20 | 2 Measurement (last round) | Kiro CLI | Claude Opus 5.5 | Commented on the seven points, then applied Roberto's decisions to schema, harness and spec, and ran the last measurement round (`docs/measurements.md` section 13). Stronger model because the round changed the specification as well as measuring it |
 | 2026-12-29 18:55 | 3 Plan | Kiro CLI | Claude Opus 5.5 | Phase 3 started: settle the two open items (Kafka client for Node.js, TimescaleDB on Aurora) and write tasks.md for the thin slice. No code; requirements and design are not rewritten. Stronger model because the plan carries into the whole build |
+| 2026-12-29 19:12 | 4 Build | Kiro CLI | Claude Sonnet 5.5 | Phase 4 started, time read from the system clock (19:12:08 CST). Mid-cost model, as the model rules say for work checked by running it. Starts with a cleanup commit (tasks.md shortened to 10 tasks), then tasks 1 to 5 |
 
 ## Time
 
@@ -27,8 +28,8 @@ minutes at the end of each phase and they are recorded here as he states them.
 
 | Phases | Hands-on time | How it was obtained |
 |---|---|---|
-| 1 Design and 2 Measurement (including the three reviews) | About 6 hours | Estimated by Roberto from the session timestamps, excluding unattended AI runs |
-| 3 Plan | To be given by Roberto at the end of phase 3 | Roberto's own figure |
+| Setup and planning on Monday 2026-12-28, 1 Design and 2 Measurement (including the three reviews) | About 6 hours in total, which includes Monday's setup and planning | Estimated by Roberto from the session timestamps, excluding unattended AI runs |
+| 3 Plan | About 14 minutes | Roberto's own figure, given at the end of phase 3 (first said 10, corrected to 14) |
 
 ## How models are chosen
 
@@ -173,5 +174,17 @@ Requirements and design were not rewritten. Sources are cited in `tasks.md`, "Se
 | 18:55 | Start | Phase 3 started: settle the two open items, write `tasks.md` for the thin slice, no code | Roberto |
 | ~19:05 | Kafka client | Confluent's `@confluentinc/kafka-javascript` 1.11.1 (2026-12-03, librdkafka 2.16.0), maintained by Confluent, network work on native threads (D-05). Prebuilt binaries for Node 22 to 26 on Linux, macOS arm64 and Windows; macOS Intel best effort, so the Node services run in Linux containers. KafkaJS rejected: last release 2.2.4 in February 2023, maintainers sought in August 2023, and it works on the event loop | Kiro proposes, Roberto to approve |
 | ~19:05 | TimescaleDB | Not on AWS's list of extensions for any Aurora PostgreSQL version, including 17.12. The claim in design section 3 stands. The same list shows pg_partman 5.5.0 on 17.12; D-04 unchanged | Kiro proposes, Roberto to approve |
-| ~19:15 | tasks.md | 15 tasks: live traffic on screen by task 6, then breakdowns, filters and drill-down, then incident buttons and extra charts, then the six tests (tasks 12 to 15). Cut order: extra charts, then incident buttons; tests never cut. Every prototype and part requirement appears in a task | Kiro proposes, Roberto to approve |
-| ~19:25 | Decisions | Roberto approved `tasks.md`; both open items marked closed in design section 5; new assumption A-15: the query API runs inside an existing backend service, outside what we build, with a small Node service standing in for it in the prototype. The build waits for Roberto's signal | Roberto |
+| ~19:06 | tasks.md | 15 tasks: live traffic on screen by task 6, then breakdowns, filters and drill-down, then incident buttons and extra charts, then the six tests (tasks 12 to 15). Cut order: extra charts, then incident buttons; tests never cut. Every prototype and part requirement appears in a task | Kiro proposes, Roberto to approve |
+| ~19:07 | Decisions | Roberto approved `tasks.md`; both open items marked closed in design section 5; new assumption A-15: the query API runs inside an existing backend service, outside what we build, with a small Node service standing in for it in the prototype. The build waits for Roberto's signal | Roberto |
+
+### Cleanup at the start of phase 4 (Kiro CLI, Claude Sonnet 5.5, 19:12)
+
+The phase 3 times above were corrected: the commit of the plan (65b8fb6) was made at 19:07, so the tasks.md and decisions
+entries, first logged as about 19:15 and 19:25, are now about 19:06 and 19:07.
+
+| Change | Where |
+|---|---|
+| tasks.md shortened from 15 to 10 tasks: layout and stack; contract, simulator and capture; ingest; query API; console with live traffic; breakdowns; filters and drill-down; vendor-slowdown button; tests 1 and 6; tests 2, 3, 4 and 5. "Done when" checks and requirement IDs kept | tasks.md |
+| Extra charts and the vendor-silent button moved to future work. The disconnected and unknown statuses are checked by an automated test in task 4 | tasks.md, design.md section 6, R-VIEW-08, requirements section 4 |
+| Cut order: the vendor-slowdown button first, then the "24 h" breakdown figures; never the six tests | tasks.md, design.md section 6 |
+| Roberto's phase 3 hands-on time recorded: about 14 minutes (said 10 first, corrected) | Time section |
