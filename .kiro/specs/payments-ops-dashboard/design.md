@@ -581,8 +581,8 @@ Each step is taken only when its signal appears. Thresholds are starting points.
 | ID | Question | Depends on |
 |---|---|---|
 | - | Event-to-screen delay at p95 (A-06) and the full pipeline under 750 TPS. Not measured in phase 2: there was no pipeline | Phase 5 |
-| - | Kafka client library for Node.js: confirm Confluent's JavaScript client (D-05) and the state of KafkaJS | Phase 3 |
-| - | Confirm that TimescaleDB is not offered on Aurora before the summary repeats the claim in section 3 | Before the summary |
+| - | Kafka client library for Node.js: confirm Confluent's JavaScript client (D-05) and the state of KafkaJS | **Closed in phase 3:** Confluent's `@confluentinc/kafka-javascript`; KafkaJS rejected. Sources in `tasks.md` |
+| - | Confirm that TimescaleDB is not offered on Aurora before the summary repeats the claim in section 3 | **Closed in phase 3:** not offered on any Aurora PostgreSQL version, including 17.12. Sources in `tasks.md` |
 
 ## 6. Prototype slice
 

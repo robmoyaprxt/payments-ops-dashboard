@@ -17,6 +17,18 @@ Design decisions are in `.kiro/specs/payments-ops-dashboard/design.md` (D-xx). T
 | 2026-12-29 16:27 | 2 Measurement | Kiro CLI | Claude Sonnet 5.5 | Phase 2 started: test whether PostgreSQL serves the full page within 1 s p95 (R-VIEW-07, A-07, Q-02). Mid-cost model, as the model rules say for work checked by running it |
 | 2026-12-29 ~18:15 | 2 Measurement (third independent review) | Claude Code | Claude Opus 5.6 | Review of the phase 2 results and spec changes, with extra read-only runs on the benchmark database. Seven points, given to Kiro by Roberto |
 | 2026-12-29 18:20 | 2 Measurement (last round) | Kiro CLI | Claude Opus 5.5 | Commented on the seven points, then applied Roberto's decisions to schema, harness and spec, and ran the last measurement round (`docs/measurements.md` section 13). Stronger model because the round changed the specification as well as measuring it |
+| 2026-12-29 18:55 | 3 Plan | Kiro CLI | Claude Opus 5.5 | Phase 3 started: settle the two open items (Kafka client for Node.js, TimescaleDB on Aurora) and write tasks.md for the thin slice. No code; requirements and design are not rewritten. Stronger model because the plan carries into the whole build |
+
+## Time
+
+Roberto's hands-on time: time he spent working, reading, reviewing or deciding. Time when AI tools ran unattended (long
+runs, background measurements, reviews running in another tool) is excluded. From phase 3 on, Roberto gives his hands-on
+minutes at the end of each phase and they are recorded here as he states them.
+
+| Phases | Hands-on time | How it was obtained |
+|---|---|---|
+| 1 Design and 2 Measurement (including the three reviews) | About 6 hours | Estimated by Roberto from the session timestamps, excluding unattended AI runs |
+| 3 Plan | To be given by Roberto at the end of phase 3 | Roberto's own figure |
 
 ## How models are chosen
 
@@ -151,3 +163,15 @@ seven and raised gaps; Roberto decided each, with corrections. Applied in requir
 | 18:36 to 18:39 | Checks | checks 30/30, rollupcheck 34/34, partcheck 25/25, deltacheck 29/29. Two deltacheck failures on the first run were errors in the test's expectations (a synthetic minute count and the late-event count without the approved filter), corrected and rerun | Kiro |
 | 18:39 to 18:46 | Measurements | One viewer: every target met; exception views 0.2 to 2.2 s first load. 10 mixed views: met. 50 tenant viewers: poll p95 1.5 s and 1.74% skipped, missed; recorded as a known limit. First loads for 50 viewers opening within 2 s took up to 8 s; per-query times against the 5 s timeout were not recorded | Kiro, by Roberto's rule |
 | after 18:46 | Results approved | Approved with two changes: each viewer's first reload at a random point in its first 60 s, then every 60 s with 10% jitter (D-03, untested until phase 5, the miss kept as measured); R-LOAD-03 moved to design only, overriding the cache rule. No more measurements in phase 2. Commit approved | Roberto |
+
+## Phase 3: plan (Kiro CLI, Claude Opus 5.5, from 18:55)
+
+Requirements and design were not rewritten. Sources are cited in `tasks.md`, "Settled in phase 3".
+
+| Time | Item | What happened | Taken by |
+|---|---|---|---|
+| 18:55 | Start | Phase 3 started: settle the two open items, write `tasks.md` for the thin slice, no code | Roberto |
+| ~19:05 | Kafka client | Confluent's `@confluentinc/kafka-javascript` 1.11.1 (2026-12-03, librdkafka 2.16.0), maintained by Confluent, network work on native threads (D-05). Prebuilt binaries for Node 22 to 26 on Linux, macOS arm64 and Windows; macOS Intel best effort, so the Node services run in Linux containers. KafkaJS rejected: last release 2.2.4 in February 2023, maintainers sought in August 2023, and it works on the event loop | Kiro proposes, Roberto to approve |
+| ~19:05 | TimescaleDB | Not on AWS's list of extensions for any Aurora PostgreSQL version, including 17.12. The claim in design section 3 stands. The same list shows pg_partman 5.5.0 on 17.12; D-04 unchanged | Kiro proposes, Roberto to approve |
+| ~19:15 | tasks.md | 15 tasks: live traffic on screen by task 6, then breakdowns, filters and drill-down, then incident buttons and extra charts, then the six tests (tasks 12 to 15). Cut order: extra charts, then incident buttons; tests never cut. Every prototype and part requirement appears in a task | Kiro proposes, Roberto to approve |
+| ~19:25 | Decisions | Roberto approved `tasks.md`; both open items marked closed in design section 5; new assumption A-15: the query API runs inside an existing backend service, outside what we build, with a small Node service standing in for it in the prototype. The build waits for Roberto's signal | Roberto |
