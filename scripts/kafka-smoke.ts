@@ -16,9 +16,14 @@ await consumer.connect();
 await consumer.subscribe({ topic });
 const got = await new Promise<string>((resolve, reject) => {
   const timer = setTimeout(() => reject(new Error('no message back within 30 s')), 30000);
-  void consumer.run({ eachMessage: async ({ message }) => {
-    if (message.value?.toString() === value) { clearTimeout(timer); resolve(value); }
-  } });
+  void consumer.run({
+    eachMessage: async ({ message }) => {
+      if (message.value?.toString() === value) {
+        clearTimeout(timer);
+        resolve(value);
+      }
+    },
+  });
 });
 await consumer.disconnect();
 console.log(`smoke test passed: ${got} went through ${brokers} and back`);

@@ -2,7 +2,8 @@
 // bench/src/background.ts, where the phase 2 writer first ran it; the benchmark writer now imports it from here.
 export const BUCKETS = Array.from({ length: 62 }, (_, i) => i);
 export const H = BUCKETS.map((i) => 'h' + i).join(', ');
-export const hCount = (i: number) => `count(*) FILTER (WHERE latency_ms IS NOT NULL AND width_bucket(ln(greatest(latency_ms, 1)::float8), 0, ln(30000::float8), 60) = ${i})::int`;
+export const hCount = (i: number) =>
+  `count(*) FILTER (WHERE latency_ms IS NOT NULL AND width_bucket(ln(greatest(latency_ms, 1)::float8), 0, ln(30000::float8), 60) = ${i})::int`;
 
 // Split design (db/schema/004_rollup.sql): counts, family counts and a histogram for authorization and financial requests,
 // one statement. It follows a CTE named ins that returns the rows actually inserted.

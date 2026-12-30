@@ -5,7 +5,10 @@ import type pg from 'pg';
 import type { HealthEvent, TxnEvent } from '../../contract/src/index.ts';
 import { ROLLUP_UPSERT } from './rollup.ts';
 
-export interface HealthRow { event: HealthEvent; partition: number }
+export interface HealthRow {
+  event: HealthEvent;
+  partition: number;
+}
 
 const INSERT_EVENTS = `INSERT INTO txn_event (event_id, event_time, schema_version, tenant_id, vendor_id, instance_id, mti, message_class, family,
                                   outcome_code, outcome_class, amount_minor, currency, latency_ms)
@@ -31,21 +34,42 @@ export async function writeBatch(pool: pg.Pool, events: TxnEvent[], health: Heal
     await c.query('BEGIN');
     if (events.length) {
       await c.query(EVENTS_WITH_ROLLUPS, [
-        events.map((e) => e.eventId), events.map((e) => e.eventTime), events.map((e) => e.schemaVersion), events.map((e) => e.tenantId),
-        events.map((e) => e.vendorId), events.map((e) => e.instanceId), events.map((e) => e.mti), events.map((e) => e.messageClass),
-        events.map((e) => e.family), events.map((e) => e.outcomeCode), events.map((e) => e.outcomeClass), events.map((e) => e.amountMinor),
-        events.map((e) => e.currency), events.map((e) => e.latencyMs)]);
+        events.map((e) => e.eventId),
+        events.map((e) => e.eventTime),
+        events.map((e) => e.schemaVersion),
+        events.map((e) => e.tenantId),
+        events.map((e) => e.vendorId),
+        events.map((e) => e.instanceId),
+        events.map((e) => e.mti),
+        events.map((e) => e.messageClass),
+        events.map((e) => e.family),
+        events.map((e) => e.outcomeCode),
+        events.map((e) => e.outcomeClass),
+        events.map((e) => e.amountMinor),
+        events.map((e) => e.currency),
+        events.map((e) => e.latencyMs),
+      ]);
       const beat = new Map<string, string>();
-      for (const e of events) if (e.messageClass === 'network' && (beat.get(e.vendorId) ?? '') < e.eventTime) beat.set(e.vendorId, e.eventTime);
+      for (const e of events)
+        if (e.messageClass === 'network' && (beat.get(e.vendorId) ?? '') < e.eventTime)
+          beat.set(e.vendorId, e.eventTime);
       if (beat.size) await c.query(UPSERT_HEARTBEATS, [[...beat.keys()], [...beat.values()]]);
     }
     if (health.length) {
-      await c.query(INSERT_HEALTH, [health.map((h) => h.event.instanceId), health.map((h) => h.partition), health.map((h) => h.event.startedAt),
-        health.map((h) => h.event.sentAt), health.map((h) => h.event.capturedTotal), health.map((h) => h.event.droppedTotal)]);
+      await c.query(INSERT_HEALTH, [
+        health.map((h) => h.event.instanceId),
+        health.map((h) => h.partition),
+        health.map((h) => h.event.startedAt),
+        health.map((h) => h.event.sentAt),
+        health.map((h) => h.event.capturedTotal),
+        health.map((h) => h.event.droppedTotal),
+      ]);
     }
     await c.query('COMMIT');
   } catch (e) {
     await c.query('ROLLBACK').catch(() => {});
     throw e;
-  } finally { c.release(); }
+  } finally {
+    c.release();
+  }
 }

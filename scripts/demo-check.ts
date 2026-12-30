@@ -5,18 +5,32 @@ import { openConsole, sleep } from './cdp.ts';
 
 const vendor = process.argv[2] ?? 'v3';
 let failed = 0;
-const rec = (ok: boolean, check: string, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${check}${detail ? `: ${detail}` : ''}`); };
+const rec = (ok: boolean, check: string, detail = '') => {
+  if (!ok) failed++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${check}${detail ? `: ${detail}` : ''}`);
+};
 
 async function main() {
   const page = await openConsole('platform', 1280, 1000);
-  const ev = async <T>(expr: string): Promise<T> => JSON.parse((await page.evaluate(`JSON.stringify(${expr})`)) ?? 'null');
-  const waitFor = async (expr: string, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev<boolean>(`!!(${expr})`)) return Date.now() - t0; await sleep(200); } return -1; };
+  const ev = async <T>(expr: string): Promise<T> =>
+    JSON.parse((await page.evaluate(`JSON.stringify(${expr})`)) ?? 'null');
+  const waitFor = async (expr: string, ms = 20000) => {
+    const t0 = Date.now();
+    while (Date.now() - t0 < ms) {
+      if (await ev<boolean>(`!!(${expr})`)) return Date.now() - t0;
+      await sleep(200);
+    }
+    return -1;
+  };
   const vendors = `[...document.querySelectorAll('.tbl-wrap')].find(w => w.querySelector('h3')?.textContent === 'Vendors')`;
   const p95s = `Object.fromEntries([...${vendors}.querySelectorAll('tbody tr')].map(tr => [tr.children[0].textContent, parseFloat(tr.children[4].textContent)]))`;
   const rows = `[...document.querySelectorAll('#transactions tbody tr')].filter(tr => tr.children.length > 3)`;
   const chips = `[...document.querySelectorAll('.chip')].map(c => c.firstChild.textContent)`;
-  const clickText = (sel: string, text: string) => `[...document.querySelectorAll('${sel}')].find(b => b.textContent.startsWith('${text}')).click()`;
-  const stop = async () => { await page.evaluate(`fetch('/api/incident', { method: 'DELETE' }).then(r => r.status)`); };
+  const clickText = (sel: string, text: string) =>
+    `[...document.querySelectorAll('${sel}')].find(b => b.textContent.startsWith('${text}')).click()`;
+  const stop = async () => {
+    await page.evaluate(`fetch('/api/incident', { method: 'DELETE' }).then(r => r.status)`);
+  };
 
   try {
     await stop();
@@ -27,45 +41,96 @@ async function main() {
 
     // sort the vendors by p95, as the operator would, then start the slowdown
     await page.evaluate(`${vendors}.querySelector('th button[title="Sort by p95"]').click()`);
-    const sortedFirst = (await ev<string>(`${vendors}.querySelector('tbody tr').children[0].textContent`));
+    const sortedFirst = await ev<string>(`${vendors}.querySelector('tbody tr').children[0].textContent`);
     const t0 = Date.now();
     await page.evaluate(clickText('.incident button', 'Slow down vendor'));
-    const bannerMs = await waitFor(`document.querySelector('.incident-banner')?.textContent.includes('SIMULATED INCIDENT')`, 10000);
-    rec(bannerMs >= 0, 'the "SIMULATED INCIDENT" banner appears', `${((Date.now() - t0) / 1000).toFixed(1)} s after the click`);
+    const bannerMs = await waitFor(
+      `document.querySelector('.incident-banner')?.textContent.includes('SIMULATED INCIDENT')`,
+      10000,
+    );
+    rec(
+      bannerMs >= 0,
+      'the "SIMULATED INCIDENT" banner appears',
+      `${((Date.now() - t0) / 1000).toFixed(1)} s after the click`,
+    );
 
     const risen = await waitFor(`${p95s}['${vendor}'] > 2 * ${base[vendor]}`, 90000);
     const tRise = Date.now() - t0;
-    rec(risen >= 0, `the p95 of ${vendor} in the breakdown doubles`, `${(tRise / 1000).toFixed(1)} s after the click, ${(await ev<Record<string, number>>(p95s))[vendor]} ms against ${base[vendor]} ms`);
+    rec(
+      risen >= 0,
+      `the p95 of ${vendor} in the breakdown doubles`,
+      `${(tRise / 1000).toFixed(1)} s after the click, ${(await ev<Record<string, number>>(p95s))[vendor]} ms against ${base[vendor]} ms`,
+    );
     const first = await waitFor(`${vendors}.querySelector('tbody tr').children[0].textContent === '${vendor}'`, 30000);
     const tFirst = Date.now() - t0;
-    rec(first >= 0, `${vendor} is the first row of the Vendors table sorted by p95`, `${(tFirst / 1000).toFixed(1)} s after the click (it was ${sortedFirst} before)`);
+    rec(
+      first >= 0,
+      `${vendor} is the first row of the Vendors table sorted by p95`,
+      `${(tFirst / 1000).toFixed(1)} s after the click (it was ${sortedFirst} before)`,
+    );
     const others = await ev<Record<string, number>>(p95s);
-    rec(Object.entries(others).filter(([k]) => k !== vendor).every(([k, v]) => v < 2 * base[k] + 50), 'the other vendors are not slower', JSON.stringify(others));
+    rec(
+      Object.entries(others)
+        .filter(([k]) => k !== vendor)
+        .every(([k, v]) => v < 2 * base[k] + 50),
+      'the other vendors are not slower',
+      JSON.stringify(others),
+    );
 
     // click the row, then ask for the slow ones
-    await page.evaluate(`${vendors}.querySelectorAll('tbody tr').__x; [...${vendors}.querySelectorAll('tbody tr')].find(tr => tr.children[0].textContent === '${vendor}').click()`);
-    rec((await waitFor(`(${chips}).includes('Vendor ${vendor}') && ${rows}.length === 100`)) >= 0, `one click on the row ${vendor}: its chip and its 100 newest transactions`);
-    await page.evaluate(`(() => { const s = document.querySelector('select[aria-label="Min latency"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '500'); s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-    const slow = await waitFor(`(${chips}).includes('Latency ≥ 500 ms') && ${rows}.length > 0 && ${rows}.every(tr => parseInt(tr.children[tr.children.length - 1].textContent) >= 500)`);
+    await page.evaluate(
+      `${vendors}.querySelectorAll('tbody tr').__x; [...${vendors}.querySelectorAll('tbody tr')].find(tr => tr.children[0].textContent === '${vendor}').click()`,
+    );
+    rec(
+      (await waitFor(`(${chips}).includes('Vendor ${vendor}') && ${rows}.length === 100`)) >= 0,
+      `one click on the row ${vendor}: its chip and its 100 newest transactions`,
+    );
+    await page.evaluate(
+      `(() => { const s = document.querySelector('select[aria-label="Min latency"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '500'); s.dispatchEvent(new Event('change', { bubbles: true })); })()`,
+    );
+    const slow = await waitFor(
+      `(${chips}).includes('Latency ≥ 500 ms') && ${rows}.length > 0 && ${rows}.every(tr => parseInt(tr.children[tr.children.length - 1].textContent) >= 500)`,
+    );
     const lat = await ev<number[]>(`${rows}.map(tr => parseInt(tr.children[tr.children.length - 1].textContent))`);
     const vend = await ev<string[]>(`${rows}.map(tr => tr.children[3].textContent)`);
-    rec(slow >= 0 && vend.every((v) => v === vendor), `with "Min latency 500 ms": ${vendor}'s slow transactions`, `${lat.length} rows, latencies ${Math.min(...lat)} to ${Math.max(...lat)} ms, vendors ${[...new Set(vend)].join(',')}`);
-    const clicks = 2 + 1;   // sort, row, latency select
-    console.log(`\nfrom the page to the slow transactions: 1 click on the row and 1 selection of the latency filter (the sort is one more click)`);
+    rec(
+      slow >= 0 && vend.every((v) => v === vendor),
+      `with "Min latency 500 ms": ${vendor}'s slow transactions`,
+      `${lat.length} rows, latencies ${Math.min(...lat)} to ${Math.max(...lat)} ms, vendors ${[...new Set(vend)].join(',')}`,
+    );
+    const clicks = 2 + 1; // sort, row, latency select
+    console.log(
+      `\nfrom the page to the slow transactions: 1 click on the row and 1 selection of the latency filter (the sort is one more click)`,
+    );
     rec(clicks === 3, 'at most 3 interactions');
 
     // stop
     await page.evaluate(clickText('.incident button', 'Stop the incident'));
-    rec((await waitFor(`!document.querySelector('.incident-banner')`, 10000)) >= 0, 'the incident stops and the banner goes');
-    console.log(`\nSUMMARY  banner ${((bannerMs) / 1000).toFixed(1)} s, p95 doubled after ${(tRise / 1000).toFixed(1)} s, first row after ${(tFirst / 1000).toFixed(1)} s`);
-  } finally { await stop(); page.close(); }
+    rec(
+      (await waitFor(`!document.querySelector('.incident-banner')`, 10000)) >= 0,
+      'the incident stops and the banner goes',
+    );
+    console.log(
+      `\nSUMMARY  banner ${(bannerMs / 1000).toFixed(1)} s, p95 doubled after ${(tRise / 1000).toFixed(1)} s, first row after ${(tFirst / 1000).toFixed(1)} s`,
+    );
+  } finally {
+    await stop();
+    page.close();
+  }
 
   // a tenant user gets 403 from the incident endpoint and has no panel
   const t = await openConsole('tenant:t10', 1280, 900);
   await sleep(6000);
-  const status = async (m: string) => (await t.evaluate(`fetch('/api/incident', { method: '${m}', body: ${m === 'PUT' ? `JSON.stringify({ vendorId: 'v3', factor: 5 })` : 'undefined'} }).then(r => r.status)`)) as number;
+  const status = async (m: string) =>
+    (await t.evaluate(
+      `fetch('/api/incident', { method: '${m}', body: ${m === 'PUT' ? `JSON.stringify({ vendorId: 'v3', factor: 5 })` : 'undefined'} }).then(r => r.status)`,
+    )) as number;
   const codes = [await status('GET'), await status('PUT'), await status('DELETE')];
-  rec(codes.every((c) => c === 403), 'a tenant user gets 403 from the incident endpoint (GET, PUT, DELETE)', codes.join(', '));
+  rec(
+    codes.every((c) => c === 403),
+    'a tenant user gets 403 from the incident endpoint (GET, PUT, DELETE)',
+    codes.join(', '),
+  );
   rec(!(await t.evaluate(`!!document.querySelector('.incident')`)), 'and sees no incident panel');
   t.close();
   console.log(failed ? `\n${failed} failed` : '\nall passed');

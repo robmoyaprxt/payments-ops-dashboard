@@ -12,8 +12,8 @@ export interface TxnEvent {
   kind: 'txn';
   schemaVersion: number;
   eventId: string;
-  eventTime: string;             // ISO 8601, set once at capture when processing ends
-  tenantId: string | null;       // null: heartbeats and unroutable messages (R-DATA-06)
+  eventTime: string; // ISO 8601, set once at capture when processing ends
+  tenantId: string | null; // null: heartbeats and unroutable messages (R-DATA-06)
   vendorId: string;
   instanceId: string;
   mti: string;
@@ -40,7 +40,16 @@ export interface HealthEvent {
 export type WireEvent = TxnEvent | HealthEvent;
 
 // The source fields capture copies from a message (R-DATA-01). Everything else on the source is left behind.
-export const COPIED_SOURCE_FIELDS = ['tenantId', 'vendorId', 'mti', 'family', 'outcomeCode', 'amountMinor', 'currency', 'latencyMs'] as const;
+export const COPIED_SOURCE_FIELDS = [
+  'tenantId',
+  'vendorId',
+  'mti',
+  'family',
+  'outcomeCode',
+  'amountMinor',
+  'currency',
+  'latencyMs',
+] as const;
 
 // D-02: the key is the tenant id, else the vendor id (heartbeats, unroutable messages). Health events use the instance id,
 // so one instance's health events stay on one partition (the prototype judges coverage on all of them; per-partition

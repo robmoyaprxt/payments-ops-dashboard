@@ -9,7 +9,9 @@
   "scripts": {
     "test": "node --env-file-if-exists=.env --test contract/src/*.test.ts capture/src/*.test.ts ingest/src/*.test.ts api/src/*.test.ts console/src/*.test.ts simulator/src/*.test.ts",
     "app:checks": "cd bench && BENCH_ENV_FILE=../.env BENCH_DB_PORT=55433 node src/cli.ts checks",
-    "app:rollupcheck": "cd bench && BENCH_ENV_FILE=../.env BENCH_DB_PORT=55433 node src/cli.ts rollupcheck"
+    "app:rollupcheck": "cd bench && BENCH_ENV_FILE=../.env BENCH_DB_PORT=55433 node src/cli.ts rollupcheck",
+    "format": "prettier --write \"{contract,capture,ingest,api,console,simulator,scripts}/**/*.{ts,tsx,mjs,css}\"",
+    "format:check": "prettier --check \"{contract,capture,ingest,api,console,simulator,scripts}/**/*.{ts,tsx,mjs,css}\""
   },
   "workspaces": [
     "contract",
@@ -18,5 +20,8 @@
     "api",
     "console",
     "simulator"
-  ]
+  ],
+  "devDependencies": {
+    "prettier": "3.10.3"
+  }
 }

@@ -7,15 +7,17 @@
 export type DbErrorKind = 'transient' | 'bad_data' | 'no_partition' | 'unclassified';
 
 const NETWORK = /^(ECONNREFUSED|ECONNRESET|ETIMEDOUT|EPIPE|ENOTFOUND|EAI_AGAIN|ECONNABORTED|EHOSTUNREACH)$/;
-const NETWORK_MESSAGE = /connection terminated|timeout exceeded when trying to connect|client has encountered a connection error|server closed the connection|the database system is (starting up|shutting down|in recovery)/i;
+const NETWORK_MESSAGE =
+  /connection terminated|timeout exceeded when trying to connect|client has encountered a connection error|server closed the connection|the database system is (starting up|shutting down|in recovery)/i;
 
 export function classifyDbError(e: unknown): DbErrorKind {
   const err = e as { code?: string; message?: string };
-  const code = err.code ?? '', message = err.message ?? '';
-  if (code === '23514' && /no partition/i.test(message)) return 'no_partition';   // before the class 23 rule below
-  if (/^(22|23)/.test(code)) return 'bad_data';       // 22: data exception (value out of range, bad text, NUL byte). 23: integrity constraint (not null, check, unique)
-  if (/^(08|53|40)/.test(code)) return 'transient';   // 08: connection exception. 53: out of resources. 40: serialization failure, deadlock
-  if (['57P01', '57P02', '57P03', '57014', '55P03', '25006'].includes(code)) return 'transient';   // shutdown, cannot connect now, timeout, lock timeout, read-only (failover)
+  const code = err.code ?? '',
+    message = err.message ?? '';
+  if (code === '23514' && /no partition/i.test(message)) return 'no_partition'; // before the class 23 rule below
+  if (/^(22|23)/.test(code)) return 'bad_data'; // 22: data exception (value out of range, bad text, NUL byte). 23: integrity constraint (not null, check, unique)
+  if (/^(08|53|40)/.test(code)) return 'transient'; // 08: connection exception. 53: out of resources. 40: serialization failure, deadlock
+  if (['57P01', '57P02', '57P03', '57014', '55P03', '25006'].includes(code)) return 'transient'; // shutdown, cannot connect now, timeout, lock timeout, read-only (failover)
   if (NETWORK.test(code) || NETWORK_MESSAGE.test(message)) return 'transient';
   return 'unclassified';
 }

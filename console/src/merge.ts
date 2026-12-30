@@ -9,7 +9,10 @@
 import { percentileFromHistogram } from '../../contract/src/histogram.ts';
 import type { Breakdowns, MinuteData, PageResponse, PageStatus } from '../../contract/src/page.ts';
 
-interface Held<T> { seq: number; v: T }
+interface Held<T> {
+  seq: number;
+  v: T;
+}
 
 export class ViewState {
   minutes = new Map<string, Held<MinuteData | null>>(); // null: the minute was covered and had no events
@@ -17,7 +20,7 @@ export class ViewState {
   list: { seq: number; row: Record<string, any> }[] = [];
   bd24?: Held<Breakdowns> & { at: string };
   bd5?: Held<Breakdowns> & { at: string };
-  status?: Held<PageStatus>;   // from the newest request: data age and vendor status are not per minute
+  status?: Held<PageStatus>; // from the newest request: data age and vendor status are not per minute
   end = '';
 
   apply(r: PageResponse, seq: number): void {
@@ -36,18 +39,29 @@ export class ViewState {
     }
     // Transaction list: the response is authoritative for the accepted minutes it covers. A response with 100 rows
     // covers only back to its oldest row; one with fewer covers its whole window.
-    const listFrom = r.list.length >= 100 ? new Date(String(r.list[r.list.length - 1].event_time)).getTime() : Date.parse(from);
-    const minuteOf = (row: Record<string, any>) => new Date(Math.floor(new Date(row.event_time).getTime() / 60e3) * 60e3).toISOString();
-    const covered = (row: Record<string, any>) => new Date(row.event_time).getTime() >= listFrom && accepted.has(minuteOf(row));
+    const listFrom =
+      r.list.length >= 100 ? new Date(String(r.list[r.list.length - 1].event_time)).getTime() : Date.parse(from);
+    const minuteOf = (row: Record<string, any>) =>
+      new Date(Math.floor(new Date(row.event_time).getTime() / 60e3) * 60e3).toISOString();
+    const covered = (row: Record<string, any>) =>
+      new Date(row.event_time).getTime() >= listFrom && accepted.has(minuteOf(row));
     this.list = [...this.list.filter((x) => !covered(x.row)), ...r.list.filter(covered).map((row) => ({ seq, row }))]
-      .sort((a, b) => new Date(b.row.event_time).getTime() - new Date(a.row.event_time).getTime() || String(b.row.event_id).localeCompare(String(a.row.event_id)))
+      .sort(
+        (a, b) =>
+          new Date(b.row.event_time).getTime() - new Date(a.row.event_time).getTime() ||
+          String(b.row.event_id).localeCompare(String(a.row.event_id)),
+      )
       .slice(0, 100);
     if (r.mode === 'full' && (!this.bd24 || seq > this.bd24.seq)) this.bd24 = { seq, v: r.breakdowns, at: to };
     if (r.mode === 'poll' && (!this.bd5 || seq > this.bd5.seq)) this.bd5 = { seq, v: r.breakdowns, at: to };
     if (!this.status || seq > this.status.seq) this.status = { seq, v: r.status };
     if (to > this.end) this.end = to;
     const oldest = new Date(Date.parse(this.end) - 24 * 3600e3).toISOString();
-    for (const k of this.minutes.keys()) if (k < oldest) { this.minutes.delete(k); this.coverage.delete(k); }
+    for (const k of this.minutes.keys())
+      if (k < oldest) {
+        this.minutes.delete(k);
+        this.coverage.delete(k);
+      }
   }
 
   // Totals over the 24 hours held: counts by outcome class, and p50/p95/p99 from the merged histograms.
@@ -72,5 +86,10 @@ export function histPercentiles(minutes: (MinuteData | null | undefined)[]) {
 
 export function percentiles(h: number[]) {
   const latencyCount = h.reduce((a, b) => a + b, 0);
-  return { latencyCount, p50: percentileFromHistogram(h, 0.5), p95: percentileFromHistogram(h, 0.95), p99: percentileFromHistogram(h, 0.99) };
+  return {
+    latencyCount,
+    p50: percentileFromHistogram(h, 0.5),
+    p95: percentileFromHistogram(h, 0.95),
+    p99: percentileFromHistogram(h, 0.99),
+  };
 }

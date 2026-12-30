@@ -6,10 +6,16 @@ import { minuteState, type MinuteState } from '../../contract/src/coverage.ts';
 export const CLASSES = ['approved', 'declined', 'system_error', 'format_error', 'timeout', 'unmapped'] as const;
 export type OutcomeKey = (typeof CLASSES)[number];
 export interface Bucket {
-  startMs: number; minutes: number; counts: Record<string, number>; total: number;
-  state: MinuteState;   // the worst state of the minutes in the bucket
-  inProgress: boolean;  // the bucket holds the current minute, which is still filling
-  p50: number; p95: number; p99: number; latencyCount: number;
+  startMs: number;
+  minutes: number;
+  counts: Record<string, number>;
+  total: number;
+  state: MinuteState; // the worst state of the minutes in the bucket
+  inProgress: boolean; // the bucket holds the current minute, which is still filling
+  p50: number;
+  p95: number;
+  p99: number;
+  latencyCount: number;
 }
 const RANK: Record<MinuteState, number> = { complete: 0, partial: 1, no_data: 2 };
 
@@ -20,13 +26,20 @@ export function buildSeries(vs: ViewState, minutesPerBucket: number, buckets: nu
     const startMs = endMs - (buckets - i) * minutesPerBucket * 60000;
     const counts: Record<string, number> = {};
     const hist = new Array(62).fill(0);
-    let total = 0, state: MinuteState = 'complete', inProgress = false;
+    let total = 0,
+      state: MinuteState = 'complete',
+      inProgress = false;
     for (let j = 0; j < minutesPerBucket; j++) {
-      const t = startMs + j * 60000, k = new Date(t).toISOString();
-      const m = vs.minutes.get(k)?.v, cov = vs.coverage.get(k)?.v;
+      const t = startMs + j * 60000,
+        k = new Date(t).toISOString();
+      const m = vs.minutes.get(k)?.v,
+        cov = vs.coverage.get(k)?.v;
       let n = 0;
       if (m) {
-        for (const [c, x] of Object.entries(m.c)) { counts[c] = (counts[c] ?? 0) + x; n += x; }
+        for (const [c, x] of Object.entries(m.c)) {
+          counts[c] = (counts[c] ?? 0) + x;
+          n += x;
+        }
         for (const [b, x] of m.h) hist[b] += x;
       }
       total += n;
@@ -38,7 +51,12 @@ export function buildSeries(vs: ViewState, minutesPerBucket: number, buckets: nu
   }
   return out;
 }
-const pick = (p: ReturnType<typeof percentiles>) => ({ p50: p.p50, p95: p.p95, p99: p.p99, latencyCount: p.latencyCount });
+const pick = (p: ReturnType<typeof percentiles>) => ({
+  p50: p.p50,
+  p95: p.p95,
+  p99: p.p99,
+  latencyCount: p.latencyCount,
+});
 
 // Figures of the page header (R-VIEW-04): over authorization and financial requests only (the response carries nothing else).
 export function figures(counts: Record<string, number>) {
@@ -47,8 +65,8 @@ export function figures(counts: Record<string, number>) {
   const decided = c('approved') + c('declined');
   return {
     volume,
-    approvalRate: decided ? c('approved') / decided : null,                       // approved / (approved + declined)
-    failureRate: volume ? (c('system_error') + c('format_error') + c('timeout')) / volume : null,   // failures / all
+    approvalRate: decided ? c('approved') / decided : null, // approved / (approved + declined)
+    failureRate: volume ? (c('system_error') + c('format_error') + c('timeout')) / volume : null, // failures / all
     unmapped: c('unmapped'),
   };
 }
