@@ -12,9 +12,10 @@ export interface Stmt { text: string; values: unknown[] }
 // Full load: the last 24 hours. Poll: the last 5 minutes, which the console replaces in what it holds (D-03).
 // Edges aligned to the minute and computed once per request. The end is the start of the next minute.
 export const POLL_MINUTES = 5;
-export function windowNow(now = new Date(), mode: Mode = 'full'): Window {
+// hours: the time range filter, 1, 6 or 24 hours (R-VIEW-02). Polls always cover the last 5 minutes.
+export function windowNow(now = new Date(), mode: Mode = 'full', hours = 24): Window {
   const end = new Date(Math.floor(now.getTime() / 60000) * 60000 + 60000);
-  const span = mode === 'full' ? 24 * 3600e3 : POLL_MINUTES * 60e3;
+  const span = mode === 'full' ? hours * 3600e3 : POLL_MINUTES * 60e3;
   return [new Date(end.getTime() - span).toISOString(), end.toISOString()];
 }
 
@@ -29,6 +30,8 @@ function filters(view: View, first: number): { sql: string; values: unknown[] } 
   if (view.family) add('family', '=', view.family);
   if (view.minLatency !== undefined) add('latency_ms', '>=', view.minLatency);
   if (view.outcomeClass) add('outcome_class', '=', view.outcomeClass);
+  if (view.mti) add('mti', '=', view.mti);
+  if (view.outcomeCode) add('outcome_code', '=', view.outcomeCode);
   return { sql: parts.length ? ' AND ' + parts.join(' AND ') : '', values };
 }
 
@@ -36,7 +39,7 @@ const AF = "message_class IN ('authorization', 'financial')";
 
 // Rollups only apply to views whose filters are tenant and vendor. Any other filter reads the events.
 export function rollupEligible(view: View): boolean {
-  return view.family === undefined && view.minLatency === undefined && view.outcomeClass === undefined;
+  return view.family === undefined && view.minLatency === undefined && view.outcomeClass === undefined && view.mti === undefined && view.outcomeCode === undefined;
 }
 
 export type QName = 'q1' | 'q2' | 'q3' | 'q3f' | 'q3l' | 'q4' | 'q5';
@@ -194,13 +197,14 @@ function buildResponse(view: View, mode: Mode, win: Window, res: Partial<Record<
 export interface RunOptions {
   mode?: Mode;
   win?: Window;
+  hours?: number;        // the time range of a full load: 1, 6 or 24 (default)
   sizes?: boolean;       // measure the JSON and gzip size of the response (the benchmark does; the API does not, it costs CPU on every request)
   fromEvents?: boolean;  // see statements()
 }
 
 // The queries run in parallel, each on its own connection, as the API runs them; then the response is built.
 export async function runPage(pool: pg.Pool, view: View, o: RunOptions = {}): Promise<PageTiming> {
-  const mode = o.mode ?? 'full', win = o.win ?? windowNow(new Date(), mode);
+  const mode = o.mode ?? 'full', win = o.win ?? windowNow(new Date(), mode, o.hours);
   const st = statements(view, win, { fromEvents: o.fromEvents, poll: mode === 'poll' });
   const out: PageTiming = { total: 0, parts: {}, rows: {} };
   const res: Partial<Record<QName, Row[][]>> = {};
@@ -229,4 +233,31 @@ export async function runPage(pool: pg.Pool, view: View, o: RunOptions = {}): Pr
   }
   out.total = performance.now() - t0;
   return out;
+}
+
+// A page of the transaction list for drill-down (R-VIEW-03): 100 rows, newest first, with the same filters as the page. Paged by the
+// keyset (event_time, event_id): the cursor of the next page is the last row of this one, so a page never repeats or skips a row
+// even while new events arrive at the head. Network messages (heartbeats) are not transactions.
+export const PAGE_SIZE = 100;
+export interface TransactionPage { rows: Record<string, unknown>[]; next: string | null }
+
+export function encodeCursor(row: Record<string, unknown>): string {
+  return `${(row.event_time as Date).toISOString()}|${row.event_id}`;
+}
+
+export async function runTransactions(pool: pg.Pool, view: View, o: { from?: string; to?: string; before?: string; hours?: number } = {}): Promise<TransactionPage> {
+  const win = windowNow(new Date(), 'full', o.hours);
+  const f = filters(view, 3);
+  const values: unknown[] = [o.from ?? win[0], o.to ?? win[1], ...f.values];
+  let cursorSql = '';
+  if (o.before) {
+    const [t, id] = o.before.split('|');
+    values.push(t, id);
+    cursorSql = ` AND (event_time, event_id) < ($${values.length - 1}::timestamptz, $${values.length}::uuid)`;
+  }
+  const rows = await scoped(pool, view, async (c) => (await c.query(
+    `SELECT event_id, event_time, tenant_id, vendor_id, mti, family, outcome_code, outcome_class, amount_minor, currency, latency_ms
+       FROM txn_event WHERE event_time >= $1 AND event_time < $2 AND message_class <> 'network'${f.sql}${cursorSql}
+      ORDER BY event_time DESC, event_id DESC LIMIT ${PAGE_SIZE}`, values)).rows);
+  return { rows, next: rows.length === PAGE_SIZE ? encodeCursor(rows[rows.length - 1]) : null };
 }

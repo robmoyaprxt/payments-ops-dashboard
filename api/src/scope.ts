@@ -8,6 +8,8 @@ export interface View {
   family?: string;
   minLatency?: number;
   outcomeClass?: string;
+  mti?: string;          // message type
+  outcomeCode?: string;  // the vendor's response code
 }
 
 // One request, as the API does it: a read-only transaction, the scope set for this transaction only

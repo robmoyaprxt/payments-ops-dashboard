@@ -27,7 +27,7 @@ function Frame({ series, yMax, plotH, yLabel, children }: { series: Bucket[]; yM
 // Volume by outcome class. The bars start on the zero line; the strip under it marks coverage. A bucket with no events is zero only
 // when its coverage is complete; the strip marks partial minutes and minutes with no data (R-VIEW-09), so a pipeline failure never
 // looks like a drop in traffic. The bucket that holds the current minute is drawn lighter and marked "in progress".
-export function VolumeChart({ series }: { series: Bucket[] }) {
+export function VolumeChart({ series, onSegment }: { series: Bucket[]; onSegment?: (bucket: Bucket, outcomeClass: string) => void }) {
   const yMax = nice(Math.max(1, ...series.map((b) => b.total)));
   const iw = W - L - R, ih = H - T - B, bw = iw / Math.max(1, series.length);
   const plotH = ih - STRIP - 3, zeroY = T + plotH;
@@ -42,7 +42,7 @@ export function VolumeChart({ series }: { series: Bucket[] }) {
           <g key={b.startMs}>
             <title>{label}</title>
             <g opacity={b.inProgress ? 0.45 : 1}>
-              {CLASSES.map((c) => { const n = b.counts[c] ?? 0; if (!n) return null; const h = n * scale; y -= h; return <rect key={c} x={x + 0.4} y={y} width={Math.max(0.6, bw - 0.8)} height={h} fill={`var(--${c})`} />; })}
+              {CLASSES.map((c) => { const n = b.counts[c] ?? 0; if (!n) return null; const h = n * scale; y -= h; return <rect key={c} x={x + 0.4} y={y} width={Math.max(0.6, bw - 0.8)} height={h} fill={`var(--${c})`} className={onSegment ? 'seg' : undefined} onClick={onSegment ? () => onSegment(b, c) : undefined}><title>{`${label}\n${CLASS_LABEL[c]}: ${fmt(n)}. Click to list these transactions.`}</title></rect>; })}
             </g>
             <rect x={x} y={zeroY + 3} width={Math.max(0.8, bw)} height={STRIP} fill={b.state === 'complete' && b.inProgress ? STRIP_COLOR.in_progress : STRIP_COLOR[b.state]} />
           </g>

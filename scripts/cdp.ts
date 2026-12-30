@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-export async function openConsole(role: string, width = 1280, height = 1100) {
+export async function openConsole(role: string, width = 1280, height = 1100, path = '/') {
   const port = 9300 + Math.floor(Math.random() * 500);
   const chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', `--remote-debugging-port=${port}`, `--window-size=${width},${height}`, `--user-data-dir=/tmp/chrome-cdp-${port}`, 'about:blank'], { stdio: 'ignore' });
   let targets: { webSocketDebuggerUrl: string; type: string }[] = [];
@@ -18,7 +18,7 @@ export async function openConsole(role: string, width = 1280, height = 1100) {
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   await send('Network.enable');
   await send('Network.setCookie', { name: 'ops_session', value: encodeURIComponent(role), url: 'http://127.0.0.1:3100/' });
-  await send('Page.navigate', { url: 'http://127.0.0.1:3100/' });
+  await send('Page.navigate', { url: `http://127.0.0.1:3100${path}` });
   const evaluate = async (expression: string) => (await send('Runtime.evaluate', { expression, returnByValue: true })).result?.value;
   return { send, evaluate, close: () => { ws.close(); chrome.kill(); } };
 }

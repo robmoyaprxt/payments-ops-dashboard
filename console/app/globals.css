@@ -61,3 +61,21 @@ svg text { font-size: 11px; fill: var(--muted); font-family: inherit; }
 .mini .label { color: var(--muted); font-size: 12.5px; }
 .mini .value { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .mini .sub { color: var(--muted); font-size: 12px; }
+
+.filters { margin: 14px 0 0; }
+.filter-row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: flex-end; }
+.f { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); }
+.f select { font-size: 14px; color: var(--ink); min-width: 120px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 11px; border-radius: 999px; background: #e8f0fd; color: #1b4a94; font-size: 13.5px; }
+.chip button { border: 0; background: #cfe0fa; color: #1b4a94; width: 20px; height: 20px; border-radius: 50%; line-height: 1; font-size: 15px; cursor: pointer; padding: 0; }
+.chip button:hover { background: #1b4a94; color: #fff; }
+button.link { border: 0; background: none; color: var(--info); font: inherit; font-size: 13.5px; cursor: pointer; padding: 0; text-decoration: underline; }
+rect.seg { cursor: pointer; }
+rect.seg:hover { stroke: #1b1f27; stroke-width: 0.8; }
+.small-text { font-size: 13px; }
+.tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; background: #eef1f5; }
+.tag.approved { background: #dff3e4; } .tag.declined { background: #fdebc6; } .tag.system_error { background: #fbd5d1; }
+.tag.format_error { background: #ecd5f3; } .tag.timeout { background: #dcdfe3; } .tag.unmapped { background: #eceef1; }
+button.more { margin-top: 10px; padding: 6px 16px; border-radius: 8px; border: 1px solid var(--line); background: #fff; font: inherit; cursor: pointer; }
+button.more:hover:not(:disabled) { background: #f3f6fb; }

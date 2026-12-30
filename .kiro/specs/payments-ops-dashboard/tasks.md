@@ -106,7 +106,7 @@ harness and the product run the same SQL and the same merge rule. The bench chec
     - The tenant view has no tenant breakdown, no unroutable traffic and no drop counts.
   - Depends on: 5.
 
-- [ ] 7. Filters and drill-down
+- [x] 7. Filters and drill-down
   - **Filters:** tenant (platform only), vendor, message type, family, outcome class, outcome code, minimum latency and time range within the 24 hours, kept in the URL. A filter change triggers a full load. Tenant and vendor filters read the rollups; any other filter reads events (D-06).
   - **Drill-down:** clicking a chart segment or a breakdown row opens the transaction list with those filters, 100 rows at a time, paged by `(event_time, event_id)`. Transactions are identified by internal id only.
   - _Requirements: R-VIEW-02, R-VIEW-03, R-VIEW-07, R-SEC-06, D-06_
