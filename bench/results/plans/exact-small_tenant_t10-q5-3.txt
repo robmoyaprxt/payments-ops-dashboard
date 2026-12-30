@@ -1,0 +1,236 @@
+Subquery Scan on v_minute_coverage  (cost=13055.15..13058.23 rows=70 width=17) (actual time=66.680..67.591 rows=1439 loops=1)
+  Buffers: shared hit=3938
+  ->  GroupAggregate  (cost=13055.15..13057.53 rows=70 width=23) (actual time=66.679..67.501 rows=1439 loops=1)
+        Group Key: p.minute, ((count(*))::integer)
+        Buffers: shared hit=3938
+        CTE span
+          ->  Finalize GroupAggregate  (cost=5481.13..5484.35 rows=12 width=25) (actual time=26.518..26.603 rows=12 loops=1)
+                Group Key: instance_health_33.instance_id, instance_health_33.kafka_partition
+                Buffers: shared hit=1984
+                ->  Gather Merge  (cost=5481.13..5483.93 rows=24 width=25) (actual time=26.509..26.587 rows=36 loops=1)
+                      Workers Planned: 2
+                      Workers Launched: 2
+                      Buffers: shared hit=1984
+                      ->  Sort  (cost=4481.11..4481.14 rows=12 width=25) (actual time=23.256..23.263 rows=12 loops=3)
+                            Sort Key: instance_health_33.instance_id, instance_health_33.kafka_partition
+                            Sort Method: quicksort  Memory: 25kB
+                            Buffers: shared hit=1984
+                            Worker 0:  Sort Method: quicksort  Memory: 25kB
+                            Worker 1:  Sort Method: quicksort  Memory: 25kB
+                            ->  Partial HashAggregate  (cost=4480.78..4480.90 rows=12 width=25) (actual time=23.201..23.209 rows=12 loops=3)
+                                  Group Key: instance_health_33.instance_id, instance_health_33.kafka_partition
+                                  Batches: 1  Memory Usage: 24kB
+                                  Buffers: shared hit=1954
+                                  Worker 0:  Batches: 1  Memory Usage: 24kB
+                                  Worker 1:  Batches: 1  Memory Usage: 24kB
+                                  ->  Parallel Append  (cost=0.00..3612.96 rows=86782 width=17) (actual time=0.019..10.493 rows=69404 loops=3)
+                                        Buffers: shared hit=1954
+                                        ->  Seq Scan on instance_health_p2026122821 instance_health_34  (cost=0.00..0.00 rows=1 width=42) (actual time=0.008..0.009 rows=0 loops=1)
+                                        ->  Seq Scan on instance_health_p2026123000 instance_health_61  (cost=0.00..0.00 rows=1 width=42) (actual time=0.007..0.007 rows=0 loops=1)
+                                        ->  Seq Scan on instance_health_p2026123001 instance_health_62  (cost=0.00..0.00 rows=1 width=42) (actual time=0.003..0.003 rows=0 loops=1)
+                                        ->  Seq Scan on instance_health_p2026123002 instance_health_63  (cost=0.00..0.00 rows=1 width=42) (actual time=0.004..0.004 rows=0 loops=1)
+                                        ->  Seq Scan on instance_health_p2026123003 instance_health_64  (cost=0.00..0.00 rows=1 width=42) (actual time=0.004..0.004 rows=0 loops=1)
+                                        ->  Seq Scan on instance_health_p2026123004 instance_health_65  (cost=0.00..0.00 rows=1 width=42) (actual time=0.003..0.003 rows=0 loops=1)
+                                        ->  Parallel Seq Scan on instance_health_p2026122823 instance_health_36  (cost=0.00..131.82 rows=5082 width=17) (actual time=0.007..0.886 rows=8640 loops=1)
+                                              Buffers: shared hit=81
+                                        ->  Parallel Seq Scan on instance_health_p2026122900 instance_health_37  (cost=0.00..131.82 rows=5082 width=17) (actual time=0.011..0.813 rows=8640 loops=1)
+                                              Buffers: shared hit=81
+                                        ->  Parallel Seq Scan on instance_health_p2026122901 instance_health_38  (cost=0.00..131.82 rows=5082 width=17) (actual time=0.008..1.003 rows=8640 loops=1)
+                                              Buffers: shared hit=81
+                                        ->  Parallel Seq Scan on instance_health_p2026122902 instance_health_39  (cost=0.00..131.82 rows=5082 width=17) (actual time=0.007..1.232 rows=8640 loops=1)
+                                              Buffers: shared hit=81
+                                        ->  Parallel Seq Scan on instance_health_p2026122903 instance_health_40  (cost=0.00..131.82 rows=5082 width=17) (actual time=0.007..0.926 rows=8640 loops=1)
+                                              Buffers: shared hit=81
+                                        ->  Parallel Seq Scan on instance_health_p2026122904 instance_health_41  (cost=0.00..131.82 rows=5082 width=17) (actual time=0.007..0.779 rows=8640 loops=1)
+                                              Buffers: shared hit=81
+                                        ->  Parallel Seq Scan on instance_health_p2026122905 instance_health_42  (cost=0.00..131.82 rows=5082 width=17) (actual time=0.006..0.808 rows=8640 loops=1)
+                                              Buffers: shared hit=81
+                                        ->  Parallel Seq Scan on instance_health_p2026122906 instance_health_43  (cost=0.00..131.82 rows=5082 width=17) (actual time=0.006..0.792 rows=8640 loops=1)
+                                              Buffers: shared hit=81
+                                        ->  Parallel Seq Scan on instance_health_p2026122907 instance_health_44  (cost=0.00..131.82 rows=5082 width=17) (actual time=0.008..0.784 rows=8640 loops=1)
+                                              Buffers: shared hit=81
+                                        ->  Parallel Seq Scan on instance_health_p2026122908 instance_health_45  (cost=0.00..131.82 rows=5082 width=17) (actual time=0.009..0.745 rows=8640 loops=1)
+                                              Buffers: shared hit=81
+                                        ->  Parallel Seq Scan on instance_health_p2026122909 instance_health_46  (cost=0.00..131.82 rows=5082 width=17) (actual time=0.009..0.953 rows=8640 loops=1)
+                                              Buffers: shared hit=81
+                                        ->  Parallel Seq Scan on instance_health_p2026122910 instance_health_47  (cost=0.00..131.82 rows=5082 width=17) (actual time=0.006..0.796 rows=8640 loops=1)
+                                              Buffers: shared hit=81
+                                        ->  Parallel Seq Scan on instance_health_p2026122911 instance_health_48  (cost=0.00..131.82 rows=5082 width=17) (actual time=0.029..0.756 rows=8640 loops=1)
+                                              Buffers: shared hit=81
+                                        ->  Parallel Seq Scan on instance_health_p2026122912 instance_health_49  (cost=0.00..131.82 rows=5082 width=17) (actual time=0.006..0.742 rows=8640 loops=1)
+                                              Buffers: shared hit=81
+                                        ->  Parallel Seq Scan on instance_health_p2026122913 instance_health_50  (cost=0.00..131.82 rows=5082 width=17) (actual time=0.004..0.245 rows=2880 loops=3)
+                                              Buffers: shared hit=81
+                                        ->  Parallel Seq Scan on instance_health_p2026122914 instance_health_51  (cost=0.00..131.82 rows=5082 width=17) (actual time=0.006..0.388 rows=4320 loops=2)
+                                              Buffers: shared hit=81
+                                        ->  Parallel Seq Scan on instance_health_p2026122915 instance_health_52  (cost=0.00..131.82 rows=5082 width=17) (actual time=0.003..0.710 rows=8640 loops=1)
+                                              Buffers: shared hit=81
+                                        ->  Parallel Seq Scan on instance_health_p2026122917 instance_health_54  (cost=0.00..131.82 rows=5082 width=17) (actual time=0.002..0.718 rows=8640 loops=1)
+                                              Buffers: shared hit=81
+                                        ->  Parallel Seq Scan on instance_health_p2026122918 instance_health_55  (cost=0.00..131.82 rows=5082 width=17) (actual time=0.002..0.689 rows=8640 loops=1)
+                                              Buffers: shared hit=81
+                                        ->  Parallel Seq Scan on instance_health_p2026122919 instance_health_56  (cost=0.00..131.82 rows=5082 width=17) (actual time=0.002..0.745 rows=8640 loops=1)
+                                              Buffers: shared hit=81
+                                        ->  Parallel Seq Scan on instance_health_p2026122920 instance_health_57  (cost=0.00..131.82 rows=5082 width=17) (actual time=0.003..0.948 rows=8640 loops=1)
+                                              Buffers: shared hit=81
+                                        ->  Parallel Seq Scan on instance_health_p2026122921 instance_health_58  (cost=0.00..131.82 rows=5082 width=17) (actual time=0.002..0.947 rows=8640 loops=1)
+                                              Buffers: shared hit=81
+                                        ->  Parallel Seq Scan on instance_health_p2026122916 instance_health_53  (cost=0.00..131.54 rows=5054 width=17) (actual time=0.003..0.804 rows=8592 loops=1)
+                                              Buffers: shared hit=81
+                                        ->  Parallel Seq Scan on instance_health_p2026122922 instance_health_59  (cost=0.00..130.01 rows=5001 width=17) (actual time=0.001..0.869 rows=8472 loops=1)
+                                              Buffers: shared hit=80
+                                        ->  Parallel Seq Scan on instance_health_p2026122822 instance_health_35  (cost=0.00..9.32 rows=332 width=17) (actual time=0.002..0.049 rows=564 loops=1)
+                                              Buffers: shared hit=6
+                                        ->  Parallel Seq Scan on instance_health_p2026122923 instance_health_60  (cost=0.00..8.09 rows=309 width=17) (actual time=0.006..0.051 rows=504 loops=1)
+                                              Buffers: shared hit=5
+        ->  Sort  (cost=7570.80..7571.01 rows=86 width=30) (actual time=66.674..66.784 rows=3012 loops=1)
+              Sort Key: p.minute, ((count(*))::integer)
+              Sort Method: quicksort  Memory: 238kB
+              Buffers: shared hit=2673
+              ->  Nested Loop  (cost=6849.66..7568.04 rows=86 width=30) (actual time=59.043..66.136 rows=3012 loops=1)
+                    Buffers: shared hit=2673
+                    ->  Subquery Scan on p  (cost=6849.33..7537.51 rows=86 width=26) (actual time=32.500..34.494 rows=3012 loops=1)
+                          Filter: ((p.minute >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (p.minute < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                          Rows Removed by Filter: 20
+                          Buffers: shared hit=1954
+                          ->  WindowAgg  (cost=6849.33..7279.43 rows=17205 width=41) (actual time=32.494..34.263 rows=3032 loops=1)
+                                Buffers: shared hit=1954
+                                ->  Sort  (cost=6849.31..6892.32 rows=17205 width=41) (actual time=32.486..32.704 rows=3032 loops=1)
+                                      Sort Key: per_minute.instance_id, per_minute.started_at, per_minute.minute
+                                      Sort Method: quicksort  Memory: 286kB
+                                      Buffers: shared hit=1954
+                                      ->  Subquery Scan on per_minute  (cost=5251.77..5638.89 rows=17205 width=41) (actual time=28.711..29.442 rows=3032 loops=1)
+                                            Buffers: shared hit=1954
+                                            ->  HashAggregate  (cost=5251.77..5466.84 rows=17205 width=41) (actual time=28.711..29.235 rows=3032 loops=1)
+                                                  Group Key: instance_health.instance_id, instance_health.started_at, (date_trunc('minute'::text, instance_health.sent_at))
+                                                  Batches: 1  Memory Usage: 1297kB
+                                                  Buffers: shared hit=1954
+                                                  ->  Append  (cost=0.00..4817.71 rows=34725 width=33) (actual time=0.012..20.535 rows=34710 loops=1)
+                                                        Buffers: shared hit=1954
+                                                        ->  Seq Scan on instance_health_p2026122821 instance_health_1  (cost=0.00..0.00 rows=1 width=33) (actual time=0.004..0.004 rows=0 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                        ->  Seq Scan on instance_health_p2026122822 instance_health_2  (cost=0.00..13.29 rows=94 width=33) (actual time=0.008..0.053 rows=94 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                              Rows Removed by Filter: 470
+                                                              Buffers: shared hit=6
+                                                        ->  Seq Scan on instance_health_p2026122823 instance_health_3  (cost=0.00..192.60 rows=1440 width=33) (actual time=0.025..1.221 rows=1440 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                              Rows Removed by Filter: 7200
+                                                              Buffers: shared hit=81
+                                                        ->  Seq Scan on instance_health_p2026122900 instance_health_4  (cost=0.00..192.60 rows=1440 width=33) (actual time=0.007..0.764 rows=1440 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                              Rows Removed by Filter: 7200
+                                                              Buffers: shared hit=81
+                                                        ->  Seq Scan on instance_health_p2026122901 instance_health_5  (cost=0.00..192.60 rows=1440 width=33) (actual time=0.006..0.803 rows=1440 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                              Rows Removed by Filter: 7200
+                                                              Buffers: shared hit=81
+                                                        ->  Seq Scan on instance_health_p2026122902 instance_health_6  (cost=0.00..192.60 rows=1440 width=33) (actual time=0.006..0.808 rows=1440 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                              Rows Removed by Filter: 7200
+                                                              Buffers: shared hit=81
+                                                        ->  Seq Scan on instance_health_p2026122903 instance_health_7  (cost=0.00..192.60 rows=1440 width=33) (actual time=0.005..0.750 rows=1440 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                              Rows Removed by Filter: 7200
+                                                              Buffers: shared hit=81
+                                                        ->  Seq Scan on instance_health_p2026122904 instance_health_8  (cost=0.00..192.60 rows=1440 width=33) (actual time=0.005..1.016 rows=1440 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                              Rows Removed by Filter: 7200
+                                                              Buffers: shared hit=81
+                                                        ->  Seq Scan on instance_health_p2026122905 instance_health_9  (cost=0.00..192.60 rows=1440 width=33) (actual time=0.008..0.734 rows=1440 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                              Rows Removed by Filter: 7200
+                                                              Buffers: shared hit=81
+                                                        ->  Seq Scan on instance_health_p2026122906 instance_health_10  (cost=0.00..192.60 rows=1440 width=33) (actual time=0.006..0.748 rows=1440 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                              Rows Removed by Filter: 7200
+                                                              Buffers: shared hit=81
+                                                        ->  Seq Scan on instance_health_p2026122907 instance_health_11  (cost=0.00..192.60 rows=1440 width=33) (actual time=0.006..0.788 rows=1440 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                              Rows Removed by Filter: 7200
+                                                              Buffers: shared hit=81
+                                                        ->  Seq Scan on instance_health_p2026122908 instance_health_12  (cost=0.00..192.60 rows=1440 width=33) (actual time=0.006..0.752 rows=1440 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                              Rows Removed by Filter: 7200
+                                                              Buffers: shared hit=81
+                                                        ->  Seq Scan on instance_health_p2026122909 instance_health_13  (cost=0.00..192.60 rows=1440 width=33) (actual time=0.006..0.818 rows=1440 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                              Rows Removed by Filter: 7200
+                                                              Buffers: shared hit=81
+                                                        ->  Seq Scan on instance_health_p2026122910 instance_health_14  (cost=0.00..192.60 rows=1440 width=33) (actual time=0.008..0.745 rows=1440 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                              Rows Removed by Filter: 7200
+                                                              Buffers: shared hit=81
+                                                        ->  Seq Scan on instance_health_p2026122911 instance_health_15  (cost=0.00..192.60 rows=1440 width=33) (actual time=0.006..0.715 rows=1440 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                              Rows Removed by Filter: 7200
+                                                              Buffers: shared hit=81
+                                                        ->  Seq Scan on instance_health_p2026122912 instance_health_16  (cost=0.00..192.60 rows=1440 width=33) (actual time=0.006..0.733 rows=1440 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                              Rows Removed by Filter: 7200
+                                                              Buffers: shared hit=81
+                                                        ->  Seq Scan on instance_health_p2026122913 instance_health_17  (cost=0.00..192.60 rows=1440 width=33) (actual time=0.005..0.735 rows=1440 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                              Rows Removed by Filter: 7200
+                                                              Buffers: shared hit=81
+                                                        ->  Seq Scan on instance_health_p2026122914 instance_health_18  (cost=0.00..192.60 rows=1440 width=33) (actual time=0.006..0.693 rows=1440 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                              Rows Removed by Filter: 7200
+                                                              Buffers: shared hit=81
+                                                        ->  Seq Scan on instance_health_p2026122915 instance_health_19  (cost=0.00..192.60 rows=1440 width=33) (actual time=0.006..0.705 rows=1440 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                              Rows Removed by Filter: 7200
+                                                              Buffers: shared hit=81
+                                                        ->  Seq Scan on instance_health_p2026122916 instance_health_20  (cost=0.00..192.00 rows=1440 width=33) (actual time=0.005..0.870 rows=1440 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                              Rows Removed by Filter: 7152
+                                                              Buffers: shared hit=81
+                                                        ->  Seq Scan on instance_health_p2026122917 instance_health_21  (cost=0.00..192.60 rows=1440 width=33) (actual time=0.029..0.683 rows=1440 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                              Rows Removed by Filter: 7200
+                                                              Buffers: shared hit=81
+                                                        ->  Seq Scan on instance_health_p2026122918 instance_health_22  (cost=0.00..192.60 rows=1440 width=33) (actual time=0.005..0.666 rows=1440 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                              Rows Removed by Filter: 7200
+                                                              Buffers: shared hit=81
+                                                        ->  Seq Scan on instance_health_p2026122919 instance_health_23  (cost=0.00..192.60 rows=1440 width=33) (actual time=0.005..0.626 rows=1440 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                              Rows Removed by Filter: 7200
+                                                              Buffers: shared hit=81
+                                                        ->  Seq Scan on instance_health_p2026122920 instance_health_24  (cost=0.00..192.60 rows=1440 width=33) (actual time=0.005..0.659 rows=1440 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                              Rows Removed by Filter: 7200
+                                                              Buffers: shared hit=81
+                                                        ->  Seq Scan on instance_health_p2026122921 instance_health_25  (cost=0.00..192.60 rows=1440 width=33) (actual time=0.005..0.626 rows=1440 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                              Rows Removed by Filter: 7200
+                                                              Buffers: shared hit=81
+                                                        ->  Seq Scan on instance_health_p2026122922 instance_health_26  (cost=0.00..189.80 rows=1417 width=33) (actual time=0.006..0.646 rows=1412 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                              Rows Removed by Filter: 7060
+                                                              Buffers: shared hit=80
+                                                        ->  Seq Scan on instance_health_p2026122923 instance_health_27  (cost=0.00..11.78 rows=88 width=33) (actual time=0.007..0.047 rows=84 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                              Rows Removed by Filter: 420
+                                                              Buffers: shared hit=5
+                                                        ->  Seq Scan on instance_health_p2026123000 instance_health_28  (cost=0.00..0.00 rows=1 width=33) (actual time=0.002..0.002 rows=0 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                        ->  Seq Scan on instance_health_p2026123001 instance_health_29  (cost=0.00..0.00 rows=1 width=33) (actual time=0.002..0.002 rows=0 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                        ->  Seq Scan on instance_health_p2026123002 instance_health_30  (cost=0.00..0.00 rows=1 width=33) (actual time=0.002..0.002 rows=0 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                        ->  Seq Scan on instance_health_p2026123003 instance_health_31  (cost=0.00..0.00 rows=1 width=33) (actual time=0.001..0.001 rows=0 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                                                        ->  Seq Scan on instance_health_p2026123004 instance_health_32  (cost=0.00..0.00 rows=1 width=33) (actual time=0.002..0.002 rows=0 loops=1)
+                                                              Filter: (kafka_partition = '2'::bigint)
+                    ->  Aggregate  (cost=0.33..0.35 rows=1 width=4) (actual time=0.010..0.010 rows=1 loops=3012)
+                          Buffers: shared hit=719
+                          ->  CTE Scan on span s  (cost=0.00..0.33 rows=1 width=0) (actual time=0.009..0.010 rows=2 loops=3012)
+                                Filter: ((p.minute >= first_minute) AND (p.minute <= last_minute) AND (kafka_partition = p.kafka_partition))
+                                Rows Removed by Filter: 10
+                                Buffers: shared hit=719
+Settings: effective_cache_size = '4500MB', search_path = 'ops_metrics, pg_catalog', work_mem = '64MB'
+Planning:
+  Buffers: shared hit=18
+Planning Time: 1.168 ms
+Execution Time: 67.840 ms

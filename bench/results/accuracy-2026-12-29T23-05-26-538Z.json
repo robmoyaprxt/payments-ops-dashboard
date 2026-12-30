@@ -1,0 +1,138 @@
+[
+ {
+  "view": "operator, no filter",
+  "headline": {
+   "p50": "exact 87 ms, histogram 80 ms, error 8.1%",
+   "p95": "exact 242 ms, histogram 224 ms, error 7.4%",
+   "p99": "exact 392 ms, histogram 375 ms, error 4.3%"
+  },
+  "perMinute": {
+   "p50": {
+    "minutes": 1430,
+    "p95err": 0.08112321241228809,
+    "maxErr": 0.0863739369127893,
+    "minutes200": 1430,
+    "p95err200": 0.08112321241228809,
+    "maxErr200": 0.0863739369127893
+   },
+   "p95": {
+    "minutes": 1430,
+    "p95err": 0.08627869516468814,
+    "maxErr": 0.09883683036890914,
+    "minutes200": 1430,
+    "p95err200": 0.08627869516468814,
+    "maxErr200": 0.09883683036890914
+   },
+   "p99": {
+    "minutes": 1430,
+    "p95err": 0.09140020021991223,
+    "maxErr": 0.19429938036481573,
+    "minutes200": 1430,
+    "p95err200": 0.09140020021991223,
+    "maxErr200": 0.19429938036481573
+   }
+  }
+ },
+ {
+  "view": "busy tenant t01",
+  "headline": {
+   "p50": "exact 70 ms, histogram 67 ms, error 3.8%",
+   "p95": "exact 181 ms, histogram 189 ms, error 4.3%",
+   "p99": "exact 289 ms, histogram 266 ms, error 7.9%"
+  },
+  "perMinute": {
+   "p50": {
+    "minutes": 1430,
+    "p95err": 0.08030108810987752,
+    "maxErr": 0.09634725343171882,
+    "minutes200": 636,
+    "p95err200": 0.08030108810987752,
+    "maxErr200": 0.08405265824031363
+   },
+   "p95": {
+    "minutes": 1430,
+    "p95err": 0.11090038001968769,
+    "maxErr": 0.4598918283891902,
+    "minutes200": 636,
+    "p95err200": 0.08910915429403178,
+    "maxErr200": 0.1615659583776759
+   },
+   "p99": {
+    "minutes": 1430,
+    "p95err": 0.4947873051302244,
+    "maxErr": 7.201189225561763,
+    "minutes200": 636,
+    "p95err200": 0.1982571580744035,
+    "maxErr200": 0.8333299244615475
+   }
+  }
+ },
+ {
+  "view": "small tenant t10",
+  "headline": {
+   "p50": "exact 60 ms, histogram 57 ms, error 5.5%",
+   "p95": "exact 155 ms, histogram 159 ms, error 2.5%",
+   "p99": "exact 249 ms, histogram 266 ms, error 6.9%"
+  },
+  "perMinute": {
+   "p50": {
+    "minutes": 1430,
+    "p95err": 0.10831616398229207,
+    "maxErr": 0.3408686809235721,
+    "minutes200": 0,
+    "p95err200": null,
+    "maxErr200": null
+   },
+   "p95": {
+    "minutes": 1430,
+    "p95err": 0.469184868364288,
+    "maxErr": 6.310135605614904,
+    "minutes200": 0,
+    "p95err200": null,
+    "maxErr200": null
+   },
+   "p99": {
+    "minutes": 1430,
+    "p95err": 0.26435300401363704,
+    "maxErr": 0.7063255817346275,
+    "minutes200": 0,
+    "p95err200": null,
+    "maxErr200": null
+   }
+  }
+ },
+ {
+  "view": "operator, family=withdrawal, latency>=300 ms",
+  "headline": {
+   "p50": "exact 368 ms, histogram 375 ms, error 2.0%",
+   "p95": "exact 1450 ms, histogram 1484 ms, error 2.3%",
+   "p99": "exact 3000 ms, histogram 2950 ms, error 1.7%"
+  },
+  "perMinute": {
+   "p50": {
+    "minutes": 1414,
+    "p95err": 0.14471355109461087,
+    "maxErr": 0.8103640306807433,
+    "minutes200": 0,
+    "p95err200": null,
+    "maxErr200": null
+   },
+   "p95": {
+    "minutes": 1414,
+    "p95err": 0.9464429964798539,
+    "maxErr": 2.5923026633364845,
+    "minutes200": 0,
+    "p95err200": null,
+    "maxErr200": null
+   },
+   "p99": {
+    "minutes": 1414,
+    "p95err": 0.11303843352237672,
+    "maxErr": 0.20586410087438684,
+    "minutes200": 0,
+    "p95err200": null,
+    "maxErr200": null
+   }
+  }
+ }
+]

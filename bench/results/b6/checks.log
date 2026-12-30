@@ -1,0 +1,26 @@
+PASS  API role is not a superuser and has no BYPASSRLS: {"rolname":"ops_api","rolsuper":false,"rolbypassrls":false}
+PASS  Connections run as ops_api: {"current_user":"ops_api","su":false}
+PASS  Query without scope returns zero rows (R-SEC-02): 0 rows
+PASS  Platform scope sees every row, including events with no tenant: 3000002 of 3000002
+PASS  Tenant t10 sees exactly its own rows: 39320 of 39320
+PASS  Tenant t10 asking directly for t01 gets zero rows: 0 rows
+PASS  Tenant scope never sees events with no tenant: 0 rows
+PASS  Scope does not leak through a reused pooled connection: 0 rows on the same connection
+PASS  No scope on a reused connection returns zero rows: txn_event: 0 rows
+PASS  No scope on a reused connection returns zero rows: source_registry: 0 rows
+PASS  No scope on a reused connection returns zero rows: vendor_link: 0 rows
+PASS  No scope on a reused connection returns zero rows: instance_health: 0 rows
+PASS  No scope on a reused connection returns zero rows: txn_rollup_1m: 0 rows
+PASS  No scope on a reused connection returns zero rows: txn_rollup_lat_1m: 0 rows
+PASS  No scope on a reused connection returns zero rows: txn_rollup_wide_1m: 0 rows
+PASS  API role cannot write: cannot execute INSERT in a read-only transaction
+PASS  Tenant cannot read instance_health directly: 0 rows
+PASS  Tenant can read minute coverage through the view: 8646 minutes
+PASS  Tenant sees only its own vendor link and registry row: vendor_link [{"vendor_id":"v5"}], registry [{"vendor_id":"v5"}]
+PASS  Coverage finds the seeded gap (4 minutes) and drop minutes (2): {"short":4,"drops":2}
+PASS  Page count matches the events: operator, no filter: 2745403 vs 2745403
+PASS  Page count matches the events: busy tenant t01: 270485 vs 270485
+PASS  Page count matches the events: small tenant t10: 36076 vs 36076
+PASS  Page count matches the events: operator, family=withdrawal, latency>=300 ms: 12594 vs 12594
+
+24 passed, 0 failed

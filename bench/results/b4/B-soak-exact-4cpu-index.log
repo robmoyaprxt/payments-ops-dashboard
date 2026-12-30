@@ -1,0 +1,16 @@
+soak: 10 views, 60s (+10s warm-up), 150 rows/s inserted, API pool 20, variant exact, rowsInWindow 2994646, seedAge 11.3 min
+
+view                             pages   p50    p95    max  skipped errors
+op all                              2  16273  22612  22612      27      0
+op vendor v1                        8   5427   8064   8064      21      0
+op withdrawal>=300ms                9   4990   8210   8210      20      0
+t01                                15   3255   6546   6546      15      0
+t02 purchase                       18   2397   4567   4567      12      0
+t03 >=200ms                        22   1819   2860   2880       7      0
+t10                                20   1791   3253   3881       8      0
+t20                                19   1961   3948   3948      12      0
+t30 transfer                       20   1695   3161   3513       9      0
+t40                                22   1598   3231   3773       8      0
+
+ALL pages: n 155, p50 2070, p95 6546, max 22612 ms
+writer: 71 batches, 10650 rows inserted, 0 errors, batch p50 94 ms, p95 174 ms, max 200 ms

@@ -1,0 +1,36 @@
+# Phase 2 measurement database. Stock PostgreSQL 17 image (Aurora PostgreSQL offers 17.x).
+# Local, throwaway, bound to localhost only. Credentials come from bench/.env (created by setup.sh, not committed).
+services:
+  db:
+    image: postgres:17
+    container_name: ops-bench-db
+    environment:
+      POSTGRES_PASSWORD: ${PG_ADMIN_PW}
+      POSTGRES_DB: ops
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - ops-bench-data:/var/lib/postgresql/data
+    # Resource limits stand in for a mid-size Aurora instance. Recorded in docs/measurements.md.
+    cpus: ${DB_CPUS:-4}
+    mem_limit: ${DB_MEM:-6g}
+    shm_size: 1g
+    # Settings changed from the PostgreSQL defaults (everything else is stock):
+    command:
+      - postgres
+      - -c
+      - shared_buffers=1536MB        # about 25% of the container memory, as Aurora's default sizing
+      - -c
+      - effective_cache_size=4500MB  # shared buffers plus the operating system cache
+      - -c
+      - max_wal_size=4GB             # fewer checkpoints during the 3 M row load
+      - -c
+      - track_io_timing=on           # lets EXPLAIN (BUFFERS) report I/O time
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - max_worker_processes=${DB_WORKERS:-8}     # stock default 8; raised only in the 8-CPU sensitivity run
+      - -c
+      - max_parallel_workers=${DB_WORKERS:-8}     # stock default 8
+volumes:
+  ops-bench-data:

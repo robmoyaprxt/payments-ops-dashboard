@@ -1,0 +1,36 @@
+variant=rollup2 runs=30 warmup=10 rowsInWindow=2991143 seedAge=3 min
+
+== operator, no filter  (30 ok, 0 errors; 0 pages over 5 s, where the role's own 5 s timeout would cancel a query)
+  page     p50    334  p95    367  max    404 ms
+  q1       p50     94  p95    119  max    123 ms   rows 7229, 518 KB
+  q2       p50    280  p95    326  max    341 ms   rows 1436, 154 KB
+  q3       p50    334  p95    367  max    404 ms   rows 67, 8 KB
+  q4       p50     12  p95     14  max     15 ms   rows 100, 26 KB
+  q5       p50    285  p95    316  max    346 ms   rows 1456, 110 KB
+
+== busy tenant t01  (30 ok, 0 errors; 0 pages over 5 s, where the role's own 5 s timeout would cancel a query)
+  page     p50    103  p95    131  max    191 ms
+  q1       p50     72  p95     89  max    158 ms   rows 4391, 312 KB
+  q2       p50     92  p95    125  max    184 ms   rows 1436, 155 KB
+  q3       p50     43  p95     51  max    135 ms   rows 11, 1 KB
+  q4       p50     10  p95     13  max     15 ms   rows 100, 26 KB
+  q5       p50    103  p95    131  max    191 ms   rows 1441, 108 KB
+
+== small tenant t10  (30 ok, 0 errors; 0 pages over 5 s, where the role's own 5 s timeout would cancel a query)
+  page     p50    101  p95    105  max    134 ms
+  q1       p50     58  p95     69  max     69 ms   rows 2911, 204 KB
+  q2       p50     82  p95     95  max    110 ms   rows 1436, 156 KB
+  q3       p50     33  p95     37  max     47 ms   rows 11, 1 KB
+  q4       p50     10  p95     13  max     13 ms   rows 100, 26 KB
+  q5       p50    101  p95    105  max    134 ms   rows 1441, 108 KB
+
+operator, family=withdrawal, latency>=300 ms: not rollup-eligible (filters outside the rollup dimensions); reads events
+
+== operator, family=withdrawal, latency>=300 ms  (30 ok, 0 errors; 0 pages over 5 s, where the role's own 5 s timeout would cancel a query)
+  page     p50    960  p95   1047  max   1099 ms
+  q1       p50    783  p95    975  max   1037 ms   rows 3245, 228 KB
+  q2       p50    802  p95   1037  max   1099 ms   rows 1430, 109 KB
+  q3       p50    587  p95   1023  max   1029 ms   rows 590, 70 KB
+  q4       p50    904  p95   1034  max   1047 ms   rows 100, 26 KB
+  q5       p50    696  p95    969  max   1046 ms   rows 1457, 110 KB
+

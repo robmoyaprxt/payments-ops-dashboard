@@ -1,0 +1,17 @@
+soak: 10 views x 1 viewers, cache 0 ms, 60s (+10s warm-up), 150 rows/s inserted, API pool 60, variant rollup, rowsInWindow 2993939, seedAge 1.4 min
+
+view                             pages   p50    p95    max  skipped errors
+op all                             10   5108   6259   6259      19      0
+op vendor v1                       16   2614   3681   3681      14      0
+op withdrawal>=300ms                8   5502   7258   7258      22      0
+t01                                27   1514   2153   2321       3      0
+t02 purchase                       17   2481   3392   3392      13      0
+t03 >=200ms                        25   1469   2531   2569       5      0
+t10                                25   1559   2586   2596       5      0
+t20                                26   1483   2167   2228       4      0
+t30 transfer                       28   1178   1983   1991       1      0
+t40                                28   1308   2414   2477       2      0
+
+ALL pages: n 210, p50 1563, p95 5133, max 7258 ms
+viewer requests in the measured period: 210; pages that ran on the database: 210 (3.50/s); answered from the cache: 0
+writer: 71 batches, 10650 rows inserted, 0 errors, batch p50 181 ms, p95 372 ms, max 480 ms

@@ -1,0 +1,245 @@
+{
+ "variant": "exact",
+ "runs": 50,
+ "warmup": 10,
+ "before": {
+  "window": [
+   "2026-12-28T22:42:00.000Z",
+   "2026-12-29T22:42:00.000Z"
+  ],
+  "rowsInWindow": 2993459,
+  "seedAnchor": "2026-12-29T22:40:00Z",
+  "seedAgeMin": 1.3
+ },
+ "after": {
+  "window": [
+   "2026-12-28T22:49:00.000Z",
+   "2026-12-29T22:49:00.000Z"
+  ],
+  "rowsInWindow": 2970567,
+  "seedAnchor": "2026-12-29T22:40:00Z",
+  "seedAgeMin": 8.1
+ },
+ "views": [
+  {
+   "view": {
+    "name": "operator, no filter",
+    "scope": "platform"
+   },
+   "variant": "exact",
+   "runs": 0,
+   "errors": 50,
+   "errorSample": "canceling statement due to statement timeout",
+   "page": {
+    "n": 0,
+    "p50": null,
+    "p95": null,
+    "max": null
+   },
+   "queries": {
+    "q1": {
+     "n": 0,
+     "p50": null,
+     "p95": null,
+     "max": null,
+     "kb": 0
+    },
+    "q2": {
+     "n": 0,
+     "p50": null,
+     "p95": null,
+     "max": null,
+     "kb": 0
+    },
+    "q3": {
+     "n": 0,
+     "p50": null,
+     "p95": null,
+     "max": null,
+     "kb": 0
+    },
+    "q4": {
+     "n": 0,
+     "p50": null,
+     "p95": null,
+     "max": null,
+     "kb": 0
+    },
+    "q5": {
+     "n": 0,
+     "p50": null,
+     "p95": null,
+     "max": null,
+     "kb": 0
+    }
+   }
+  },
+  {
+   "view": {
+    "name": "busy tenant t01",
+    "scope": "tenant",
+    "tenant": "t01"
+   },
+   "variant": "exact",
+   "runs": 0,
+   "errors": 50,
+   "errorSample": "column \"txn_event.tenant_id\" must appear in the GROUP BY clause or be used in an aggregate function",
+   "page": {
+    "n": 0,
+    "p50": null,
+    "p95": null,
+    "max": null
+   },
+   "queries": {
+    "q1": {
+     "n": 0,
+     "p50": null,
+     "p95": null,
+     "max": null,
+     "kb": 0
+    },
+    "q2": {
+     "n": 0,
+     "p50": null,
+     "p95": null,
+     "max": null,
+     "kb": 0
+    },
+    "q3": {
+     "n": 0,
+     "p50": null,
+     "p95": null,
+     "max": null,
+     "kb": 0
+    },
+    "q4": {
+     "n": 0,
+     "p50": null,
+     "p95": null,
+     "max": null,
+     "kb": 0
+    },
+    "q5": {
+     "n": 0,
+     "p50": null,
+     "p95": null,
+     "max": null,
+     "kb": 0
+    }
+   }
+  },
+  {
+   "view": {
+    "name": "small tenant t10",
+    "scope": "tenant",
+    "tenant": "t10"
+   },
+   "variant": "exact",
+   "runs": 0,
+   "errors": 50,
+   "errorSample": "column \"txn_event.tenant_id\" must appear in the GROUP BY clause or be used in an aggregate function",
+   "page": {
+    "n": 0,
+    "p50": null,
+    "p95": null,
+    "max": null
+   },
+   "queries": {
+    "q1": {
+     "n": 0,
+     "p50": null,
+     "p95": null,
+     "max": null,
+     "kb": 0
+    },
+    "q2": {
+     "n": 0,
+     "p50": null,
+     "p95": null,
+     "max": null,
+     "kb": 0
+    },
+    "q3": {
+     "n": 0,
+     "p50": null,
+     "p95": null,
+     "max": null,
+     "kb": 0
+    },
+    "q4": {
+     "n": 0,
+     "p50": null,
+     "p95": null,
+     "max": null,
+     "kb": 0
+    },
+    "q5": {
+     "n": 0,
+     "p50": null,
+     "p95": null,
+     "max": null,
+     "kb": 0
+    }
+   }
+  },
+  {
+   "view": {
+    "name": "operator, family=withdrawal, latency>=300 ms",
+    "scope": "platform",
+    "family": "withdrawal",
+    "minLatency": 300
+   },
+   "variant": "exact",
+   "runs": 50,
+   "errors": 0,
+   "page": {
+    "n": 50,
+    "p50": 1281.7221830000053,
+    "p95": 1572.6334820000338,
+    "max": 1903.8275620000204
+   },
+   "queries": {
+    "q1": {
+     "n": 50,
+     "p50": 861.7115270000068,
+     "p95": 1038.403518999985,
+     "max": 1046.2279930000077,
+     "rows": 3223,
+     "kb": 226
+    },
+    "q2": {
+     "n": 50,
+     "p50": 920.7994540000218,
+     "p95": 1092.7265400000033,
+     "max": 1199.8058249999885,
+     "rows": 1418,
+     "kb": 108
+    },
+    "q3": {
+     "n": 50,
+     "p50": 629.8802290000021,
+     "p95": 946.6730110000353,
+     "max": 1015.8662740000291,
+     "rows": 65,
+     "kb": 13
+    },
+    "q4": {
+     "n": 50,
+     "p50": 758.4730440000421,
+     "p95": 983.4844949999824,
+     "max": 1040.1725120000192,
+     "rows": 100,
+     "kb": 26
+    },
+    "q5": {
+     "n": 50,
+     "p50": 1277.9402030000347,
+     "p95": 1569.7937169999932,
+     "max": 1900.8957200000295,
+     "rows": 1458,
+     "kb": 110
+    }
+   }
+  }
+ ]
+}

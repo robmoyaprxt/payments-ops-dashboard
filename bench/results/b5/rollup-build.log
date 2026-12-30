@@ -1,0 +1,20 @@
+Time: 0.184 ms
+ drop_hourly_partitions_before 
+-------------------------------
+                            31
+(1 row)
+
+Time: 171.567 ms
+ ensure_hourly_partitions 
+--------------------------
+                       31
+(1 row)
+
+Time: 122.516 ms
+Time: 13705.931 ms (00:13.706)
+Time: 1.488 ms
+ rollup_rows |  size  
+-------------+--------
+          31 | 136 MB
+(1 row)
+

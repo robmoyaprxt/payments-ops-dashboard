@@ -1,0 +1,172 @@
+GroupAggregate  (cost=50733.64..50749.38 rows=97 width=35) (actual time=34.889..46.439 rows=79 loops=1)
+  Group Key: txn_event.vendor_id, txn_event.family, txn_event.message_class, txn_event.outcome_class
+  Buffers: shared hit=15668
+  InitPlan 1
+    ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.002..0.003 rows=1 loops=1)
+  InitPlan 2
+    ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+  ->  Sort  (cost=50733.61..50736.03 rows=969 width=31) (actual time=34.872..37.487 rows=38910 loops=1)
+        Sort Key: txn_event.vendor_id, txn_event.family, txn_event.message_class, txn_event.outcome_class
+        Sort Method: quicksort  Memory: 3466kB
+        Buffers: shared hit=15668
+        ->  Append  (cost=0.42..50685.55 rows=969 width=31) (actual time=0.033..16.177 rows=38910 loops=1)
+              Buffers: shared hit=15668
+              ->  Index Scan using txn_event_p2026122823_tenant_id_event_time_idx on txn_event_p2026122823 txn_event_1  (cost=0.42..3087.51 rows=57 width=31) (actual time=0.033..0.909 rows=2295 loops=1)
+                    Index Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                    Filter: ((message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=2194
+              ->  Bitmap Heap Scan on txn_event_p2026122900 txn_event_2  (cost=76.77..2947.30 rows=56 width=31) (actual time=0.109..0.624 rows=2250 loops=1)
+                    Recheck Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                    Filter: ((message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Heap Blocks: exact=38
+                    Buffers: shared hit=52
+                    ->  Bitmap Index Scan on txn_event_p2026122900_tenant_id_event_time_idx  (cost=0.00..76.76 rows=2267 width=0) (actual time=0.098..0.098 rows=2250 loops=1)
+                          Index Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                          Buffers: shared hit=14
+              ->  Index Scan using txn_event_p2026122901_tenant_id_event_time_idx on txn_event_p2026122901 txn_event_3  (cost=0.42..2575.67 rows=48 width=31) (actual time=0.019..1.173 rows=2007 loops=1)
+                    Index Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                    Filter: ((message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=1916
+              ->  Index Scan using txn_event_p2026122902_tenant_id_event_time_idx on txn_event_p2026122902 txn_event_4  (cost=0.42..2243.57 rows=42 width=31) (actual time=0.025..0.777 rows=1713 loops=1)
+                    Index Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                    Filter: ((message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=1639
+              ->  Index Scan using txn_event_p2026122903_tenant_id_event_time_idx on txn_event_p2026122903 txn_event_5  (cost=0.42..1825.92 rows=34 width=31) (actual time=0.017..0.850 rows=1426 loops=1)
+                    Index Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                    Filter: ((message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=1340
+              ->  Bitmap Heap Scan on txn_event_p2026122904 txn_event_6  (cost=43.57..1558.16 rows=30 width=31) (actual time=0.068..0.291 rows=1204 loops=1)
+                    Recheck Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                    Filter: ((message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Heap Blocks: exact=20
+                    Buffers: shared hit=29
+                    ->  Bitmap Index Scan on txn_event_p2026122904_tenant_id_event_time_idx  (cost=0.00..43.57 rows=1212 width=0) (actual time=0.056..0.056 rows=1204 loops=1)
+                          Index Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                          Buffers: shared hit=9
+              ->  Bitmap Heap Scan on txn_event_p2026122905 txn_event_7  (cost=33.29..1288.35 rows=25 width=31) (actual time=0.062..0.267 rows=990 loops=1)
+                    Recheck Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                    Filter: ((message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Heap Blocks: exact=17
+                    Buffers: shared hit=24
+                    ->  Bitmap Index Scan on txn_event_p2026122905_tenant_id_event_time_idx  (cost=0.00..33.28 rows=1029 width=0) (actual time=0.054..0.054 rows=990 loops=1)
+                          Index Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                          Buffers: shared hit=7
+              ->  Bitmap Heap Scan on txn_event_p2026122906 txn_event_8  (cost=30.58..1056.19 rows=20 width=31) (actual time=0.050..0.200 rows=807 loops=1)
+                    Recheck Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                    Filter: ((message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Heap Blocks: exact=15
+                    Buffers: shared hit=22
+                    ->  Bitmap Index Scan on txn_event_p2026122906_tenant_id_event_time_idx  (cost=0.00..30.58 rows=813 width=0) (actual time=0.044..0.044 rows=807 loops=1)
+                          Index Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                          Buffers: shared hit=7
+              ->  Bitmap Heap Scan on txn_event_p2026122907 txn_event_9  (cost=25.01..893.09 rows=17 width=31) (actual time=0.042..0.166 rows=677 loops=1)
+                    Recheck Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                    Filter: ((message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Heap Blocks: exact=12
+                    Buffers: shared hit=18
+                    ->  Bitmap Index Scan on txn_event_p2026122907_tenant_id_event_time_idx  (cost=0.00..25.00 rows=697 width=0) (actual time=0.036..0.036 rows=677 loops=1)
+                          Index Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                          Buffers: shared hit=6
+              ->  Index Scan using txn_event_p2026122908_tenant_id_event_time_idx on txn_event_p2026122908 txn_event_10  (cost=0.29..768.94 rows=14 width=31) (actual time=0.023..0.261 rows=585 loops=1)
+                    Index Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                    Filter: ((message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=504
+              ->  Index Scan using txn_event_p2026122909_tenant_id_event_time_idx on txn_event_p2026122909 txn_event_11  (cost=0.29..767.13 rows=14 width=31) (actual time=0.025..0.232 rows=598 loops=1)
+                    Index Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                    Filter: ((message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=500
+              ->  Bitmap Heap Scan on txn_event_p2026122910 txn_event_12  (cost=24.98..889.92 rows=17 width=31) (actual time=0.044..0.188 rows=676 loops=1)
+                    Recheck Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                    Filter: ((message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Heap Blocks: exact=12
+                    Buffers: shared hit=19
+                    ->  Bitmap Index Scan on txn_event_p2026122910_tenant_id_event_time_idx  (cost=0.00..24.98 rows=685 width=0) (actual time=0.037..0.056 rows=676 loops=1)
+                          Index Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                          Buffers: shared hit=7
+              ->  Bitmap Heap Scan on txn_event_p2026122911 txn_event_13  (cost=30.58..1057.49 rows=20 width=31) (actual time=0.050..0.205 rows=808 loops=1)
+                    Recheck Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                    Filter: ((message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Heap Blocks: exact=14
+                    Buffers: shared hit=21
+                    ->  Bitmap Index Scan on txn_event_p2026122911_tenant_id_event_time_idx  (cost=0.00..30.58 rows=813 width=0) (actual time=0.044..0.044 rows=808 loops=1)
+                          Index Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                          Buffers: shared hit=7
+              ->  Bitmap Heap Scan on txn_event_p2026122912 txn_event_14  (cost=33.29..1289.03 rows=25 width=31) (actual time=0.061..0.245 rows=983 loops=1)
+                    Recheck Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                    Filter: ((message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Heap Blocks: exact=17
+                    Buffers: shared hit=24
+                    ->  Bitmap Index Scan on txn_event_p2026122912_tenant_id_event_time_idx  (cost=0.00..33.28 rows=1029 width=0) (actual time=0.054..0.054 rows=983 loops=1)
+                          Index Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                          Buffers: shared hit=7
+              ->  Index Scan using txn_event_p2026122913_tenant_id_event_time_idx on txn_event_p2026122913 txn_event_15  (cost=0.42..1529.57 rows=28 width=31) (actual time=0.016..0.496 rows=1185 loops=1)
+                    Index Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                    Filter: ((message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=1088
+              ->  Index Scan using txn_event_p2026122914_tenant_id_event_time_idx on txn_event_p2026122914 txn_event_16  (cost=0.42..1869.87 rows=35 width=31) (actual time=0.049..0.658 rows=1439 loops=1)
+                    Index Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                    Filter: ((message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=1335
+              ->  Bitmap Heap Scan on txn_event_p2026122915 txn_event_17  (cost=62.27..2238.04 rows=43 width=31) (actual time=0.089..0.440 rows=1735 loops=1)
+                    Recheck Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                    Filter: ((message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Heap Blocks: exact=30
+                    Buffers: shared hit=41
+                    ->  Bitmap Index Scan on txn_event_p2026122915_tenant_id_event_time_idx  (cost=0.00..62.26 rows=1747 width=0) (actual time=0.081..0.081 rows=1735 loops=1)
+                          Index Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                          Buffers: shared hit=11
+              ->  Bitmap Heap Scan on txn_event_p2026122916 txn_event_18  (cost=69.50..2598.20 rows=50 width=31) (actual time=0.100..0.544 rows=1987 loops=1)
+                    Recheck Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                    Filter: ((message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Heap Blocks: exact=34
+                    Buffers: shared hit=47
+                    ->  Bitmap Index Scan on txn_event_p2026122916_tenant_id_event_time_idx  (cost=0.00..69.48 rows=2005 width=0) (actual time=0.091..0.092 rows=1987 loops=1)
+                          Index Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                          Buffers: shared hit=13
+              ->  Index Scan using txn_event_p2026122917_tenant_id_event_time_idx on txn_event_p2026122917 txn_event_19  (cost=0.42..2859.05 rows=53 width=31) (actual time=0.021..1.012 rows=2260 loops=1)
+                    Index Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                    Filter: ((message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=2171
+              ->  Index Scan using txn_event_p2026122918_tenant_id_event_time_idx on txn_event_p2026122918 txn_event_20  (cost=0.42..3213.64 rows=60 width=31) (actual time=0.023..1.220 rows=2529 loops=1)
+                    Index Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                    Filter: ((message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=2438
+              ->  Bitmap Heap Scan on txn_event_p2026122919 txn_event_21  (cost=96.28..3542.70 rows=71 width=31) (actual time=0.142..0.728 rows=2656 loops=1)
+                    Recheck Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                    Filter: ((message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Heap Blocks: exact=44
+                    Buffers: shared hit=60
+                    ->  Bitmap Index Scan on txn_event_p2026122919_tenant_id_event_time_idx  (cost=0.00..96.26 rows=2867 width=0) (actual time=0.131..0.131 rows=2656 loops=1)
+                          Index Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                          Buffers: shared hit=16
+              ->  Bitmap Heap Scan on txn_event_p2026122920 txn_event_22  (cost=100.86..3649.00 rows=72 width=31) (actual time=0.138..0.791 rows=2793 loops=1)
+                    Recheck Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                    Filter: ((message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Heap Blocks: exact=47
+                    Buffers: shared hit=62
+                    ->  Bitmap Index Scan on txn_event_p2026122920_tenant_id_event_time_idx  (cost=0.00..100.85 rows=2914 width=0) (actual time=0.129..0.129 rows=2793 loops=1)
+                          Index Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                          Buffers: shared hit=15
+              ->  Bitmap Heap Scan on txn_event_p2026122921 txn_event_23  (cost=96.59..3637.51 rows=72 width=31) (actual time=0.143..0.741 rows=2785 loops=1)
+                    Recheck Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                    Filter: ((message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Heap Blocks: exact=47
+                    Buffers: shared hit=66
+                    ->  Bitmap Index Scan on txn_event_p2026122921_tenant_id_event_time_idx  (cost=0.00..96.57 rows=2892 width=0) (actual time=0.131..0.132 rows=2785 loops=1)
+                          Index Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                          Buffers: shared hit=19
+              ->  Bitmap Heap Scan on txn_event_p2026122922 txn_event_24  (cost=89.05..3294.86 rows=65 width=31) (actual time=0.137..0.633 rows=2522 loops=1)
+                    Recheck Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                    Filter: ((message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Heap Blocks: exact=43
+                    Buffers: shared hit=58
+                    ->  Bitmap Index Scan on txn_event_p2026122922_tenant_id_event_time_idx  (cost=0.00..89.03 rows=2609 width=0) (actual time=0.129..0.129 rows=2522 loops=1)
+                          Index Cond: ((tenant_id = 't10'::text) AND (event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone))
+                          Buffers: shared hit=15
+              ->  Seq Scan on txn_event_p2026122923 txn_event_25  (cost=0.00..0.00 rows=1 width=128) (actual time=0.005..0.006 rows=0 loops=1)
+                    Filter: ((event_time >= '2026-12-28 23:06:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 23:06:00+00'::timestamp with time zone) AND (message_class <> 'network'::text) AND (tenant_id = 't10'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+Settings: effective_cache_size = '4500MB', search_path = 'ops_metrics, pg_catalog', work_mem = '64MB'
+Planning:
+  Buffers: shared hit=6
+Planning Time: 2.761 ms
+Execution Time: 46.613 ms

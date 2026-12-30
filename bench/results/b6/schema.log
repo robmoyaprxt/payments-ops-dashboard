@@ -1,0 +1,13 @@
+NOTICE:  relation "txn_event" already exists, skipping
+NOTICE:  relation "txn_event_tenant_time" already exists, skipping
+NOTICE:  relation "txn_event_vendor_time" already exists, skipping
+NOTICE:  relation "txn_event_time_desc" already exists, skipping
+NOTICE:  relation "instance_health" already exists, skipping
+NOTICE:  relation "vendor_link" already exists, skipping
+NOTICE:  relation "source_registry" already exists, skipping
+NOTICE:  policy "api_select" for relation "txn_rollup_1m" does not exist, skipping
+NOTICE:  policy "writer_all" for relation "txn_rollup_1m" does not exist, skipping
+NOTICE:  policy "api_select" for relation "txn_rollup_lat_1m" does not exist, skipping
+NOTICE:  policy "writer_all" for relation "txn_rollup_lat_1m" does not exist, skipping
+NOTICE:  policy "api_select" for relation "txn_rollup_wide_1m" does not exist, skipping
+NOTICE:  policy "writer_all" for relation "txn_rollup_wide_1m" does not exist, skipping

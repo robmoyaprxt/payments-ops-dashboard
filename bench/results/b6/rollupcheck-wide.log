@@ -1,0 +1,15 @@
+rollup variant: rollup (counts: txn_rollup_wide_1m, histograms: txn_rollup_wide_1m)
+PASS  Rollup groups and counts equal the events: {"groups_events":367233,"groups_rollup":367233,"mismatched":0}
+PASS  Total count equals total events: {"events":2996744,"rollup":2996744}
+PASS  Histogram totals equal, bucket by bucket: 2996744 latencies in 62 buckets
+PASS  Page counts per minute and outcome class equal: operator, no filter: 7234 groups
+PASS  Whole-window percentiles from the rollup are close to exact: operator, no filter: p50 87 vs 80 (8.1%), p95 242 vs 224 (7.4%), p99 393 vs 375 (4.5%)
+PASS  Page counts per minute and outcome class equal: busy tenant t01: 4395 groups
+PASS  Whole-window percentiles from the rollup are close to exact: busy tenant t01: p50 70 vs 67 (3.8%), p95 181 vs 189 (4.3%), p99 289 vs 266 (7.9%)
+PASS  Row-level security on txn_rollup_wide_1m: tenant t02 reads nothing of t01: 0
+PASS  Page counts per minute and outcome class equal: small tenant t10: 2913 groups
+PASS  Whole-window percentiles from the rollup are close to exact: small tenant t10: p50 60 vs 57 (5.5%), p95 155 vs 159 (2.5%), p99 249 vs 266 (6.9%)
+PASS  Row-level security on txn_rollup_wide_1m: tenant t01 reads nothing of t10: 0
+PASS  txn_rollup_wide_1m without scope, on a reused connection, returns zero rows: 0
+
+12 passed, 0 failed

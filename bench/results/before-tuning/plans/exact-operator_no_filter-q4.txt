@@ -1,0 +1,121 @@
+Limit  (cost=87313.43..87325.10 rows=100 width=73) (actual time=530.071..543.594 rows=100 loops=1)
+  Buffers: shared hit=49273
+  InitPlan 1
+    ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.003..0.004 rows=1 loops=1)
+  InitPlan 2
+    ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+  ->  Gather Merge  (cost=87313.41..94448.31 rows=61152 width=73) (actual time=530.069..543.585 rows=100 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=49273
+        ->  Sort  (cost=86313.39..86389.83 rows=30576 width=73) (actual time=517.137..517.156 rows=67 loops=3)
+              Sort Key: txn_event.event_time DESC, txn_event.event_id DESC
+              Sort Method: top-N heapsort  Memory: 46kB
+              Buffers: shared hit=49273
+              Worker 0:  Sort Method: top-N heapsort  Memory: 48kB
+              Worker 1:  Sort Method: top-N heapsort  Memory: 47kB
+              ->  Parallel Append  (cost=0.00..85144.79 rows=30576 width=73) (actual time=0.011..285.476 rows=985618 loops=3)
+                    Buffers: shared hit=49181
+                    ->  Parallel Seq Scan on txn_event_p2026122920 txn_event_23  (cost=0.00..5447.92 rows=2184 width=73) (actual time=0.013..55.176 rows=211105 loops=1)
+                          Filter: ((event_time >= '2026-12-28 22:51:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 22:51:00+00'::timestamp with time zone) AND (message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                          Rows Removed by Filter: 300
+                          Buffers: shared hit=3466
+                    ->  Parallel Seq Scan on txn_event_p2026122921 txn_event_24  (cost=0.00..5447.92 rows=2184 width=73) (actual time=0.010..54.717 rows=211105 loops=1)
+                          Filter: ((event_time >= '2026-12-28 22:51:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 22:51:00+00'::timestamp with time zone) AND (message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                          Rows Removed by Filter: 300
+                          Buffers: shared hit=3466
+                    ->  Parallel Seq Scan on txn_event_p2026122919 txn_event_22  (cost=0.00..5254.93 rows=2106 width=73) (actual time=0.005..46.042 rows=203639 loops=1)
+                          Filter: ((event_time >= '2026-12-28 22:51:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 22:51:00+00'::timestamp with time zone) AND (message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                          Rows Removed by Filter: 300
+                          Buffers: shared hit=3343
+                    ->  Parallel Seq Scan on txn_event_p2026122900 txn_event_3  (cost=0.00..5149.06 rows=2535 width=73) (actual time=0.010..39.225 rows=173482 loops=1)
+                          Filter: ((event_time >= '2026-12-28 22:51:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 22:51:00+00'::timestamp with time zone) AND (message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                          Rows Removed by Filter: 300
+                          Buffers: shared hit=2849
+                    ->  Parallel Seq Scan on txn_event_p2026122917 txn_event_20  (cost=0.00..5134.35 rows=2525 width=73) (actual time=0.010..40.250 rows=172975 loops=1)
+                          Filter: ((event_time >= '2026-12-28 22:51:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 22:51:00+00'::timestamp with time zone) AND (message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                          Rows Removed by Filter: 300
+                          Buffers: shared hit=2841
+                    ->  Parallel Seq Scan on txn_event_p2026122918 txn_event_21  (cost=0.00..4926.38 rows=1975 width=73) (actual time=0.006..44.814 rows=190887 loops=1)
+                          Filter: ((event_time >= '2026-12-28 22:51:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 22:51:00+00'::timestamp with time zone) AND (message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                          Rows Removed by Filter: 300
+                          Buffers: shared hit=3134
+                    ->  Parallel Seq Scan on txn_event_p2026122823 txn_event_2  (cost=0.00..4924.77 rows=1975 width=73) (actual time=0.004..46.052 rows=190822 loops=1)
+                          Filter: ((event_time >= '2026-12-28 22:51:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 22:51:00+00'::timestamp with time zone) AND (message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                          Rows Removed by Filter: 300
+                          Buffers: shared hit=3133
+                    ->  Parallel Seq Scan on txn_event_p2026122916 txn_event_19  (cost=0.00..4518.04 rows=2224 width=73) (actual time=0.007..36.779 rows=152174 loops=1)
+                          Filter: ((event_time >= '2026-12-28 22:51:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 22:51:00+00'::timestamp with time zone) AND (message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                          Rows Removed by Filter: 300
+                          Buffers: shared hit=2500
+                    ->  Parallel Seq Scan on txn_event_p2026122901 txn_event_4  (cost=0.00..4509.66 rows=2220 width=73) (actual time=0.009..34.685 rows=151919 loops=1)
+                          Filter: ((event_time >= '2026-12-28 22:51:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 22:51:00+00'::timestamp with time zone) AND (message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                          Rows Removed by Filter: 300
+                          Buffers: shared hit=2495
+                    ->  Parallel Seq Scan on txn_event_p2026122922 txn_event_25  (cost=0.00..4100.94 rows=2018 width=73) (actual time=0.007..29.530 rows=138213 loops=1)
+                          Filter: ((event_time >= '2026-12-28 22:51:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 22:51:00+00'::timestamp with time zone) AND (message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                          Rows Removed by Filter: 200
+                          Buffers: shared hit=2269
+                    ->  Parallel Seq Scan on txn_event_p2026122915 txn_event_18  (cost=0.00..3893.29 rows=1915 width=73) (actual time=0.020..10.743 rows=43704 loops=3)
+                          Filter: ((event_time >= '2026-12-28 22:51:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 22:51:00+00'::timestamp with time zone) AND (message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                          Rows Removed by Filter: 100
+                          Buffers: shared hit=2154
+                    ->  Parallel Seq Scan on txn_event_p2026122902 txn_event_5  (cost=0.00..3887.31 rows=1911 width=73) (actual time=0.005..14.327 rows=65444 loops=2)
+                          Filter: ((event_time >= '2026-12-28 22:51:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 22:51:00+00'::timestamp with time zone) AND (message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                          Rows Removed by Filter: 150
+                          Buffers: shared hit=2151
+                    ->  Parallel Seq Scan on txn_event_p2026122903 txn_event_6  (cost=0.00..3258.87 rows=1601 width=73) (actual time=0.005..24.745 rows=109699 loops=1)
+                          Filter: ((event_time >= '2026-12-28 22:51:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 22:51:00+00'::timestamp with time zone) AND (message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                          Rows Removed by Filter: 300
+                          Buffers: shared hit=1803
+                    ->  Parallel Seq Scan on txn_event_p2026122914 txn_event_17  (cost=0.00..3253.16 rows=1597 width=73) (actual time=0.004..24.215 rows=109494 loops=1)
+                          Filter: ((event_time >= '2026-12-28 22:51:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 22:51:00+00'::timestamp with time zone) AND (message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                          Rows Removed by Filter: 300
+                          Buffers: shared hit=1800
+                    ->  Parallel Seq Scan on txn_event_p2026122904 txn_event_7  (cost=0.00..2702.12 rows=1326 width=73) (actual time=0.005..23.118 rows=90905 loops=1)
+                          Filter: ((event_time >= '2026-12-28 22:51:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 22:51:00+00'::timestamp with time zone) AND (message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                          Rows Removed by Filter: 300
+                          Buffers: shared hit=1495
+                    ->  Parallel Seq Scan on txn_event_p2026122913 txn_event_16  (cost=0.00..2701.69 rows=1325 width=73) (actual time=0.005..18.451 rows=90872 loops=1)
+                          Filter: ((event_time >= '2026-12-28 22:51:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 22:51:00+00'::timestamp with time zone) AND (message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                          Rows Removed by Filter: 300
+                          Buffers: shared hit=1495
+                    ->  Parallel Seq Scan on txn_event_p2026122905 txn_event_8  (cost=0.00..2230.42 rows=1093 width=73) (actual time=0.005..17.186 rows=74985 loops=1)
+                          Filter: ((event_time >= '2026-12-28 22:51:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 22:51:00+00'::timestamp with time zone) AND (message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                          Rows Removed by Filter: 300
+                          Buffers: shared hit=1234
+                    ->  Parallel Seq Scan on txn_event_p2026122912 txn_event_15  (cost=0.00..2224.56 rows=1090 width=73) (actual time=0.005..15.302 rows=74769 loops=1)
+                          Filter: ((event_time >= '2026-12-28 22:51:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 22:51:00+00'::timestamp with time zone) AND (message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                          Rows Removed by Filter: 300
+                          Buffers: shared hit=1231
+                    ->  Parallel Seq Scan on txn_event_p2026122822 txn_event_1  (cost=0.00..1938.80 rows=432 width=73) (actual time=0.005..8.799 rows=29348 loops=1)
+                          Filter: ((event_time >= '2026-12-28 22:51:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 22:51:00+00'::timestamp with time zone) AND (message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                          Rows Removed by Filter: 36068
+                          Buffers: shared hit=1073
+                    ->  Parallel Seq Scan on txn_event_p2026122911 txn_event_14  (cost=0.00..1843.41 rows=902 width=73) (actual time=0.005..13.815 rows=61913 loops=1)
+                          Filter: ((event_time >= '2026-12-28 22:51:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 22:51:00+00'::timestamp with time zone) AND (message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                          Rows Removed by Filter: 300
+                          Buffers: shared hit=1020
+                    ->  Parallel Seq Scan on txn_event_p2026122906 txn_event_9  (cost=0.00..1841.79 rows=902 width=73) (actual time=0.004..14.428 rows=61866 loops=1)
+                          Filter: ((event_time >= '2026-12-28 22:51:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 22:51:00+00'::timestamp with time zone) AND (message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                          Rows Removed by Filter: 300
+                          Buffers: shared hit=1019
+                    ->  Parallel Seq Scan on txn_event_p2026122910 txn_event_13  (cost=0.00..1552.71 rows=759 width=73) (actual time=0.005..11.923 rows=52114 loops=1)
+                          Filter: ((event_time >= '2026-12-28 22:51:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 22:51:00+00'::timestamp with time zone) AND (message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                          Rows Removed by Filter: 300
+                          Buffers: shared hit=859
+                    ->  Parallel Seq Scan on txn_event_p2026122907 txn_event_10  (cost=0.00..1545.64 rows=756 width=73) (actual time=0.005..13.642 rows=51882 loops=1)
+                          Filter: ((event_time >= '2026-12-28 22:51:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 22:51:00+00'::timestamp with time zone) AND (message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                          Rows Removed by Filter: 300
+                          Buffers: shared hit=855
+                    ->  Parallel Seq Scan on txn_event_p2026122908 txn_event_11  (cost=0.00..1357.69 rows=662 width=73) (actual time=0.004..10.735 rows=45539 loops=1)
+                          Filter: ((event_time >= '2026-12-28 22:51:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 22:51:00+00'::timestamp with time zone) AND (message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                          Rows Removed by Filter: 300
+                          Buffers: shared hit=751
+                    ->  Parallel Seq Scan on txn_event_p2026122909 txn_event_12  (cost=0.00..1346.49 rows=656 width=73) (actual time=0.010..9.871 rows=45146 loops=1)
+                          Filter: ((event_time >= '2026-12-28 22:51:00+00'::timestamp with time zone) AND (event_time < '2026-12-29 22:51:00+00'::timestamp with time zone) AND (message_class <> 'network'::text) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                          Rows Removed by Filter: 300
+                          Buffers: shared hit=745
+Settings: effective_cache_size = '4500MB', search_path = 'ops_metrics, pg_catalog'
+Planning Time: 2.412 ms
+Execution Time: 543.810 ms

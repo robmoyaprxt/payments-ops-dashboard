@@ -1,0 +1,42 @@
+Aggregate  (cost=5104.20..5104.21 rows=1 width=8) (actual time=5.012..6.790 rows=1 loops=1)
+  Buffers: shared hit=150
+  ->  Finalize GroupAggregate  (cost=5101.11..5104.13 rows=6 width=10) (actual time=4.905..6.787 rows=6 loops=1)
+        Group Key: instance_health.kafka_partition
+        Buffers: shared hit=150
+        ->  Gather Merge  (cost=5101.11..5104.01 rows=12 width=10) (actual time=4.846..6.763 rows=6 loops=1)
+              Workers Planned: 2
+              Workers Launched: 2
+              Buffers: shared hit=150
+              ->  Partial GroupAggregate  (cost=4101.09..4102.60 rows=6 width=10) (actual time=0.390..0.438 rows=2 loops=3)
+                    Group Key: instance_health.kafka_partition
+                    Buffers: shared hit=150
+                    ->  Sort  (cost=4101.09..4101.57 rows=194 width=10) (actual time=0.380..0.400 rows=348 loops=3)
+                          Sort Key: instance_health.kafka_partition
+                          Sort Method: quicksort  Memory: 81kB
+                          Buffers: shared hit=150
+                          Worker 0:  Sort Method: quicksort  Memory: 25kB
+                          Worker 1:  Sort Method: quicksort  Memory: 25kB
+                          ->  Parallel Append  (cost=0.00..4093.71 rows=194 width=10) (actual time=0.003..0.290 rows=348 loops=3)
+                                Buffers: shared hit=76
+                                Subplans Removed: 25
+                                ->  Seq Scan on instance_health_p2026123000 instance_health_2  (cost=0.00..0.00 rows=1 width=10) (actual time=0.002..0.002 rows=0 loops=1)
+                                      Filter: (sent_at >= (now() - '00:10:00'::interval))
+                                ->  Seq Scan on instance_health_p2026123001 instance_health_3  (cost=0.00..0.00 rows=1 width=10) (actual time=0.002..0.002 rows=0 loops=1)
+                                      Filter: (sent_at >= (now() - '00:10:00'::interval))
+                                ->  Seq Scan on instance_health_p2026123002 instance_health_4  (cost=0.00..0.00 rows=1 width=10) (actual time=0.002..0.002 rows=0 loops=1)
+                                      Filter: (sent_at >= (now() - '00:10:00'::interval))
+                                ->  Seq Scan on instance_health_p2026123003 instance_health_5  (cost=0.00..0.00 rows=1 width=10) (actual time=0.002..0.002 rows=0 loops=1)
+                                      Filter: (sent_at >= (now() - '00:10:00'::interval))
+                                ->  Seq Scan on instance_health_p2026123004 instance_health_6  (cost=0.00..0.00 rows=1 width=10) (actual time=0.001..0.002 rows=0 loops=1)
+                                      Filter: (sent_at >= (now() - '00:10:00'::interval))
+                                ->  Seq Scan on instance_health_p2026123005 instance_health_7  (cost=0.00..0.00 rows=1 width=10) (actual time=0.005..0.005 rows=0 loops=1)
+                                      Filter: (sent_at >= (now() - '00:10:00'::interval))
+                                ->  Parallel Seq Scan on instance_health_p2026122923 instance_health_1  (cost=0.00..159.40 rows=230 width=10) (actual time=0.008..0.789 rows=1044 loops=1)
+                                      Filter: (sent_at >= (now() - '00:10:00'::interval))
+                                      Rows Removed by Filter: 7020
+                                      Buffers: shared hit=76
+Settings: effective_cache_size = '4500MB', search_path = 'ops_metrics, pg_catalog', work_mem = '64MB'
+Planning:
+  Buffers: shared hit=7
+Planning Time: 0.727 ms
+Execution Time: 6.881 ms

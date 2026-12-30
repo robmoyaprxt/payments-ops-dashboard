@@ -1,0 +1,20 @@
+== operator, no filter
+  whole window: {"p50":"exact 87 ms, histogram 80 ms, error 8.1%","p95":"exact 242 ms, histogram 224 ms, error 7.4%","p99":"exact 392 ms, histogram 375 ms, error 4.3%"}
+  per minute p50: all 1430 minutes: p95 8.1%, max 8.6%; minutes with >=200 events (1430): p95 8.1%, max 8.6%
+  per minute p95: all 1430 minutes: p95 8.6%, max 9.9%; minutes with >=200 events (1430): p95 8.6%, max 9.9%
+  per minute p99: all 1430 minutes: p95 9.1%, max 19.4%; minutes with >=200 events (1430): p95 9.1%, max 19.4%
+== busy tenant t01
+  whole window: {"p50":"exact 70 ms, histogram 67 ms, error 3.8%","p95":"exact 181 ms, histogram 189 ms, error 4.3%","p99":"exact 289 ms, histogram 266 ms, error 7.9%"}
+  per minute p50: all 1430 minutes: p95 8.0%, max 9.6%; minutes with >=200 events (636): p95 8.0%, max 8.4%
+  per minute p95: all 1430 minutes: p95 11.1%, max 46.0%; minutes with >=200 events (636): p95 8.9%, max 16.2%
+  per minute p99: all 1430 minutes: p95 49.5%, max 720.1%; minutes with >=200 events (636): p95 19.8%, max 83.3%
+== small tenant t10
+  whole window: {"p50":"exact 60 ms, histogram 57 ms, error 5.5%","p95":"exact 155 ms, histogram 159 ms, error 2.5%","p99":"exact 249 ms, histogram 266 ms, error 6.9%"}
+  per minute p50: all 1430 minutes: p95 10.8%, max 34.1%; minutes with >=200 events (0): n/a
+  per minute p95: all 1430 minutes: p95 46.9%, max 631.0%; minutes with >=200 events (0): n/a
+  per minute p99: all 1430 minutes: p95 26.4%, max 70.6%; minutes with >=200 events (0): n/a
+== operator, family=withdrawal, latency>=300 ms
+  whole window: {"p50":"exact 368 ms, histogram 375 ms, error 2.0%","p95":"exact 1450 ms, histogram 1484 ms, error 2.3%","p99":"exact 3000 ms, histogram 2950 ms, error 1.7%"}
+  per minute p50: all 1414 minutes: p95 14.5%, max 81.0%; minutes with >=200 events (0): n/a
+  per minute p95: all 1414 minutes: p95 94.6%, max 259.2%; minutes with >=200 events (0): n/a
+  per minute p99: all 1414 minutes: p95 11.3%, max 20.6%; minutes with >=200 events (0): n/a

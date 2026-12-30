@@ -1,0 +1,37 @@
+soak: 10 views x 3 viewers, cache 1000 ms, 60s (+10s warm-up), 150 rows/s inserted, API pool 60, variant rollup, rowsInWindow 3009232, seedAge 3.8 min
+
+view                             pages   p50    p95    max  skipped errors
+op all #1                          19   2385   4114   4114      11      0
+op all #2                          21   1479   4771   5471      10      0
+op all #3                          19   2074   4576   4576      11      0
+op vendor v1 #1                    24   1214   2577   2600       6      0
+op vendor v1 #2                    22   1136   2769   2987       8      0
+op vendor v1 #3                    23   1389   2937   2995       7      0
+op withdrawal>=300ms #1            17   2838   4566   4566      13      0
+op withdrawal>=300ms #2            19   2038   4451   4451      10      0
+op withdrawal>=300ms #3            17   2930   4527   4527      12      0
+t01 #1                             28    269   2043   2517       2      0
+t01 #2                             29    458   1741   2169       1      0
+t01 #3                             29    321   2015   2111       1      0
+t02 purchase #1                    24    535   2937   3091       6      0
+t02 purchase #2                    23   1196   2805   2883       7      0
+t02 purchase #3                    25    814   2922   3418       5      0
+t03 >=200ms #1                     28    302   2349   2547       2      0
+t03 >=200ms #2                     26    387   2291   2474       4      0
+t03 >=200ms #3                     29    189   1573   1837       1      0
+t10 #1                             29    177   1593   1761       0      0
+t10 #2                             28    447   2441   2469       2      0
+t10 #3                             29    591   1963   2286       1      0
+t20 #1                             30    113   1611   1750       0      0
+t20 #2                             28    239   2051   2245       2      0
+t20 #3                             30    205   1421   1768       0      0
+t30 transfer #1                    31    178   1528   1912       0      0
+t30 transfer #2                    30    230   1549   1726       0      0
+t30 transfer #3                    29    376   1875   1880       1      0
+t40 #1                             30    0.0   1839   1986       0      0
+t40 #2                             29    182   1840   2421       1      0
+t40 #3                             30    287   1745   1940       0      0
+
+ALL pages: n 775, p50 422, p95 3002, max 5471 ms
+viewer requests in the measured period: 775; pages that ran on the database: 198 (3.30/s); answered from the cache: 577
+writer: 71 batches, 10650 rows inserted, 0 errors, batch p50 151 ms, p95 356 ms, max 578 ms

@@ -1,0 +1,53 @@
+Unique  (cost=5117.85..5250.78 rows=12 width=33) (actual time=5.152..6.885 rows=12 loops=1)
+  Buffers: shared hit=162
+  InitPlan 1
+    ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.002..0.002 rows=1 loops=1)
+  ->  Gather Merge  (cost=5117.83..5245.29 rows=1094 width=33) (actual time=5.151..6.789 rows=1164 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=162
+        ->  Sort  (cost=4117.81..4118.99 rows=474 width=33) (actual time=0.703..0.727 rows=388 loops=3)
+              Sort Key: instance_health.instance_id, instance_health.kafka_partition, instance_health.sent_at DESC
+              Sort Method: quicksort  Memory: 112kB
+              Buffers: shared hit=162
+              Worker 0:  Sort Method: quicksort  Memory: 25kB
+              Worker 1:  Sort Method: quicksort  Memory: 25kB
+              ->  Parallel Append  (cost=0.00..4096.74 rows=474 width=33) (actual time=0.003..0.263 rows=388 loops=3)
+                    Buffers: shared hit=56
+                    Subplans Removed: 25
+                    ->  Result  (cost=0.00..0.00 rows=1 width=58) (actual time=0.002..0.002 rows=0 loops=1)
+                          One-Time Filter: ((InitPlan 1).col1 = 'platform'::text)
+                          ->  Seq Scan on instance_health_p2026123000 instance_health_2  (cost=0.00..0.00 rows=1 width=58) (actual time=0.001..0.001 rows=0 loops=1)
+                                Filter: (sent_at >= (now() - '00:10:00'::interval))
+                    ->  Result  (cost=0.00..0.00 rows=1 width=58) (actual time=0.001..0.002 rows=0 loops=1)
+                          One-Time Filter: ((InitPlan 1).col1 = 'platform'::text)
+                          ->  Seq Scan on instance_health_p2026123001 instance_health_3  (cost=0.00..0.00 rows=1 width=58) (actual time=0.001..0.001 rows=0 loops=1)
+                                Filter: (sent_at >= (now() - '00:10:00'::interval))
+                    ->  Result  (cost=0.00..0.00 rows=1 width=58) (actual time=0.001..0.002 rows=0 loops=1)
+                          One-Time Filter: ((InitPlan 1).col1 = 'platform'::text)
+                          ->  Seq Scan on instance_health_p2026123002 instance_health_4  (cost=0.00..0.00 rows=1 width=58) (actual time=0.001..0.001 rows=0 loops=1)
+                                Filter: (sent_at >= (now() - '00:10:00'::interval))
+                    ->  Result  (cost=0.00..0.00 rows=1 width=58) (actual time=0.002..0.002 rows=0 loops=1)
+                          One-Time Filter: ((InitPlan 1).col1 = 'platform'::text)
+                          ->  Seq Scan on instance_health_p2026123003 instance_health_5  (cost=0.00..0.00 rows=1 width=58) (actual time=0.001..0.001 rows=0 loops=1)
+                                Filter: (sent_at >= (now() - '00:10:00'::interval))
+                    ->  Result  (cost=0.00..0.00 rows=1 width=58) (actual time=0.002..0.002 rows=0 loops=1)
+                          One-Time Filter: ((InitPlan 1).col1 = 'platform'::text)
+                          ->  Seq Scan on instance_health_p2026123004 instance_health_6  (cost=0.00..0.00 rows=1 width=58) (actual time=0.001..0.002 rows=0 loops=1)
+                                Filter: (sent_at >= (now() - '00:10:00'::interval))
+                    ->  Result  (cost=0.00..0.00 rows=1 width=58) (actual time=0.004..0.004 rows=0 loops=1)
+                          One-Time Filter: ((InitPlan 1).col1 = 'platform'::text)
+                          ->  Seq Scan on instance_health_p2026123005 instance_health_7  (cost=0.00..0.00 rows=1 width=58) (actual time=0.003..0.003 rows=0 loops=1)
+                                Filter: (sent_at >= (now() - '00:10:00'::interval))
+                    ->  Result  (cost=0.00..115.25 rows=625 width=33) (actual time=0.007..0.713 rows=1164 loops=1)
+                          One-Time Filter: ((InitPlan 1).col1 = 'platform'::text)
+                          Buffers: shared hit=56
+                          ->  Parallel Seq Scan on instance_health_p2026122923 instance_health_1  (cost=0.00..115.25 rows=625 width=33) (actual time=0.006..0.616 rows=1164 loops=1)
+                                Filter: (sent_at >= (now() - '00:10:00'::interval))
+                                Rows Removed by Filter: 4620
+                                Buffers: shared hit=56
+Settings: effective_cache_size = '4500MB', search_path = 'ops_metrics, pg_catalog', work_mem = '64MB'
+Planning:
+  Buffers: shared hit=7
+Planning Time: 0.886 ms
+Execution Time: 6.938 ms

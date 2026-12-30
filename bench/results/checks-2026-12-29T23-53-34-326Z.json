@@ -1,0 +1,122 @@
+[
+ {
+  "check": "API role is not a superuser and has no BYPASSRLS",
+  "ok": true,
+  "detail": "{\"rolname\":\"ops_api\",\"rolsuper\":false,\"rolbypassrls\":false}"
+ },
+ {
+  "check": "Connections run as ops_api",
+  "ok": true,
+  "detail": "{\"current_user\":\"ops_api\",\"su\":false}"
+ },
+ {
+  "check": "Query without scope returns zero rows (R-SEC-02)",
+  "ok": true,
+  "detail": "0 rows"
+ },
+ {
+  "check": "Platform scope sees every row, including events with no tenant",
+  "ok": true,
+  "detail": "3000002 of 3000002"
+ },
+ {
+  "check": "Tenant t10 sees exactly its own rows",
+  "ok": true,
+  "detail": "39320 of 39320"
+ },
+ {
+  "check": "Tenant t10 asking directly for t01 gets zero rows",
+  "ok": true,
+  "detail": "0 rows"
+ },
+ {
+  "check": "Tenant scope never sees events with no tenant",
+  "ok": true,
+  "detail": "0 rows"
+ },
+ {
+  "check": "Scope does not leak through a reused pooled connection",
+  "ok": true,
+  "detail": "0 rows on the same connection"
+ },
+ {
+  "check": "No scope on a reused connection returns zero rows: txn_event",
+  "ok": true,
+  "detail": "0 rows"
+ },
+ {
+  "check": "No scope on a reused connection returns zero rows: source_registry",
+  "ok": true,
+  "detail": "0 rows"
+ },
+ {
+  "check": "No scope on a reused connection returns zero rows: vendor_link",
+  "ok": true,
+  "detail": "0 rows"
+ },
+ {
+  "check": "No scope on a reused connection returns zero rows: instance_health",
+  "ok": true,
+  "detail": "0 rows"
+ },
+ {
+  "check": "No scope on a reused connection returns zero rows: txn_rollup_1m",
+  "ok": true,
+  "detail": "0 rows"
+ },
+ {
+  "check": "No scope on a reused connection returns zero rows: txn_rollup_lat_1m",
+  "ok": true,
+  "detail": "0 rows"
+ },
+ {
+  "check": "No scope on a reused connection returns zero rows: txn_rollup_wide_1m",
+  "ok": true,
+  "detail": "0 rows"
+ },
+ {
+  "check": "API role cannot write",
+  "ok": true,
+  "detail": "cannot execute INSERT in a read-only transaction"
+ },
+ {
+  "check": "Tenant cannot read instance_health directly",
+  "ok": true,
+  "detail": "0 rows"
+ },
+ {
+  "check": "Tenant can read minute coverage through the view",
+  "ok": true,
+  "detail": "8646 minutes"
+ },
+ {
+  "check": "Tenant sees only its own vendor link and registry row",
+  "ok": true,
+  "detail": "vendor_link [{\"vendor_id\":\"v5\"}], registry [{\"vendor_id\":\"v5\"}]"
+ },
+ {
+  "check": "Coverage finds the seeded gap (4 minutes) and drop minutes (2)",
+  "ok": true,
+  "detail": "{\"short\":4,\"drops\":2}"
+ },
+ {
+  "check": "Page count matches the events: operator, no filter",
+  "ok": true,
+  "detail": "2745403 vs 2745403"
+ },
+ {
+  "check": "Page count matches the events: busy tenant t01",
+  "ok": true,
+  "detail": "270485 vs 270485"
+ },
+ {
+  "check": "Page count matches the events: small tenant t10",
+  "ok": true,
+  "detail": "36076 vs 36076"
+ },
+ {
+  "check": "Page count matches the events: operator, family=withdrawal, latency>=300 ms",
+  "ok": true,
+  "detail": "12594 vs 12594"
+ }
+]

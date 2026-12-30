@@ -1,0 +1,52 @@
+Time: 0.243 ms
+ setseed 
+---------
+ 
+(1 row)
+
+Time: 0.942 ms
+Time: 0.471 ms
+NOTICE:  schema "bench" already exists, skipping
+Time: 0.438 ms
+NOTICE:  relation "meta" already exists, skipping
+ drop_hourly_partitions_before 
+-------------------------------
+                            32
+(1 row)
+
+Time: 126.576 ms
+ drop_hourly_partitions_before 
+-------------------------------
+                            32
+(1 row)
+
+Time: 21.806 ms
+Time: 3.875 ms
+Time: 1.043 ms
+Time: 0.880 ms
+Time: 2.200 ms
+ ensure_hourly_partitions 
+--------------------------
+                       32
+(1 row)
+
+Time: 77.291 ms
+ ensure_hourly_partitions 
+--------------------------
+                       32
+(1 row)
+
+Time: 34.322 ms
+Time: 2.425 ms
+Time: 1.401 ms
+Time: 1.277 ms
+Time: 3.301 ms
+Time: 43692.055 ms (00:43.692)
+Time: 81.247 ms
+Time: 115.136 ms
+Time: 633.361 ms
+ txn_events | no_tenant | health_events |        anchor        
+------------+-----------+---------------+----------------------
+    3000018 |     11702 |        207312 | 2026-12-29T23:35:00Z
+(1 row)
+

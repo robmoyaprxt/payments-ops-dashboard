@@ -1,0 +1,17 @@
+Seq Scan on vendor_link  (cost=1.93..3.00 rows=3 width=15) (actual time=0.008..0.009 rows=5 loops=1)
+  Filter: (((InitPlan 1).col1 = 'platform'::text) OR (ANY (vendor_id = (hashed SubPlan 5).col1)))
+  Buffers: shared hit=1
+  InitPlan 1
+    ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+  SubPlan 5
+    ->  Seq Scan on source_registry  (cost=0.04..1.91 rows=1 width=3) (never executed)
+          Filter: ((tenant_id = (InitPlan 2).col1) AND (((InitPlan 3).col1 = 'platform'::text) OR (tenant_id = (InitPlan 4).col1)))
+          InitPlan 2
+            ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+          InitPlan 3
+            ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+          InitPlan 4
+            ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+Settings: effective_cache_size = '4500MB', search_path = 'ops_metrics, pg_catalog', work_mem = '64MB'
+Planning Time: 0.063 ms
+Execution Time: 0.030 ms

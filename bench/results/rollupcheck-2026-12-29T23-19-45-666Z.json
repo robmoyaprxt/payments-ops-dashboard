@@ -1,0 +1,62 @@
+[
+ {
+  "check": "Rollup groups and counts equal the events",
+  "ok": true,
+  "detail": "{\"groups_events\":367101,\"groups_rollup\":367101,\"mismatched\":0}"
+ },
+ {
+  "check": "Total count equals total events",
+  "ok": true,
+  "detail": "{\"events\":2996537,\"rollup\":2996537}"
+ },
+ {
+  "check": "Histogram totals equal, bucket by bucket",
+  "ok": true,
+  "detail": "2996537 latencies in 62 buckets"
+ },
+ {
+  "check": "Page counts per minute and outcome class equal: operator, no filter",
+  "ok": true,
+  "detail": "7242 groups"
+ },
+ {
+  "check": "Whole-window percentiles from the rollup are close to exact: operator, no filter",
+  "ok": true,
+  "detail": "p50 87 vs 80 (8.1%), p95 242 vs 224 (7.4%), p99 393 vs 375 (4.5%)"
+ },
+ {
+  "check": "Page counts per minute and outcome class equal: busy tenant t01",
+  "ok": true,
+  "detail": "4386 groups"
+ },
+ {
+  "check": "Whole-window percentiles from the rollup are close to exact: busy tenant t01",
+  "ok": true,
+  "detail": "p50 70 vs 67 (3.8%), p95 181 vs 189 (4.3%), p99 289 vs 266 (7.9%)"
+ },
+ {
+  "check": "Rollup row-level security: another tenant reads nothing of t01",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "check": "Page counts per minute and outcome class equal: small tenant t10",
+  "ok": true,
+  "detail": "2917 groups"
+ },
+ {
+  "check": "Whole-window percentiles from the rollup are close to exact: small tenant t10",
+  "ok": true,
+  "detail": "p50 60 vs 57 (5.5%), p95 155 vs 159 (2.5%), p99 249 vs 266 (6.9%)"
+ },
+ {
+  "check": "Rollup row-level security: another tenant reads nothing of t10",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "check": "Rollup without scope returns zero rows",
+  "ok": true,
+  "detail": "0"
+ }
+]

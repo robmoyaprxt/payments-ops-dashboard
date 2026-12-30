@@ -1,0 +1,34 @@
+variant=exact runs=30 warmup=10 rowsInWindow=3002650 seedAge=5.7 min
+
+== operator, no filter  (30 ok, 0 errors; 0 pages over 5 s, where the role's own 5 s timeout would cancel a query)
+  page     p50   3461  p95   3682  max   3703 ms
+  q1       p50   2584  p95   3007  max   3316 ms   rows 7218, 517 KB
+  q2       p50   3461  p95   3682  max   3703 ms   rows 1437, 117 KB
+  q3       p50   2366  p95   2757  max   2884 ms   rows 4015, 472 KB
+  q4       p50   2061  p95   2802  max   2885 ms   rows 100, 26 KB
+  q5       p50   1064  p95   1218  max   1324 ms   rows 1458, 110 KB
+
+== busy tenant t01  (30 ok, 0 errors; 0 pages over 5 s, where the role's own 5 s timeout would cancel a query)
+  page     p50    332  p95    397  max    398 ms
+  q1       p50    249  p95    325  max    341 ms   rows 4363, 310 KB
+  q2       p50    332  p95    397  max    398 ms   rows 1436, 119 KB
+  q3       p50    289  p95    356  max    372 ms   rows 104, 10 KB
+  q4       p50    8.7  p95     11  max     12 ms   rows 100, 26 KB
+  q5       p50    199  p95    278  max    326 ms   rows 1442, 108 KB
+
+== small tenant t10  (30 ok, 0 errors; 0 pages over 5 s, where the role's own 5 s timeout would cancel a query)
+  page     p50     84  p95     90  max     91 ms
+  q1       p50     54  p95     59  max     61 ms   rows 2904, 203 KB
+  q2       p50     58  p95     63  max     63 ms   rows 1435, 115 KB
+  q3       p50     59  p95     63  max     65 ms   rows 79, 8 KB
+  q4       p50    8.4  p95     11  max     12 ms   rows 100, 26 KB
+  q5       p50     84  p95     90  max     91 ms   rows 1442, 108 KB
+
+== operator, family=withdrawal, latency>=300 ms  (30 ok, 0 errors; 0 pages over 5 s, where the role's own 5 s timeout would cancel a query)
+  page     p50    976  p95   1064  max   1123 ms
+  q1       p50    855  p95    981  max   1007 ms   rows 3221, 226 KB
+  q2       p50    942  p95   1033  max   1123 ms   rows 1422, 108 KB
+  q3       p50    743  p95    868  max    933 ms   rows 588, 70 KB
+  q4       p50    740  p95    998  max   1064 ms   rows 100, 26 KB
+  q5       p50    887  p95    997  max   1020 ms   rows 1458, 110 KB
+

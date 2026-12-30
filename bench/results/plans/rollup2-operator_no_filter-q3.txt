@@ -1,0 +1,99 @@
+HashAggregate  (cost=9535.32..9805.00 rows=67 width=66) (actual time=279.627..281.215 rows=67 loops=1)
+  Hash Key: txn_rollup_1m.vendor_id
+  Hash Key: txn_rollup_1m.outcome_class
+  Hash Key: txn_rollup_1m.message_class
+  Hash Key: txn_rollup_1m.tenant_id
+  Batches: 1  Memory Usage: 56kB
+  Buffers: shared hit=3224
+  InitPlan 1
+    ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.002..0.003 rows=1 loops=1)
+  InitPlan 2
+    ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.002 rows=1 loops=1)
+  ->  Gather  (cost=1000.00..9445.73 rows=8956 width=30) (actual time=0.866..52.104 rows=365266 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=3224
+        ->  Parallel Append  (cost=0.00..7550.13 rows=3732 width=30) (actual time=0.042..30.273 rows=121755 loops=3)
+              Buffers: shared hit=3224
+              ->  Parallel Bitmap Heap Scan on txn_rollup_1m_p2026122823 txn_rollup_1m_1  (cost=15.22..42.68 rows=4 width=30) (actual time=0.101..0.360 rows=294 loops=1)
+                    Recheck Cond: ((minute >= '2026-12-28 23:59:00+00'::timestamp with time zone) AND (minute < '2026-12-29 23:59:00+00'::timestamp with time zone))
+                    Filter: (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1))
+                    Buffers: shared hit=29
+                    ->  Bitmap Index Scan on txn_rollup_1m_p2026122823_pkey  (cost=0.00..15.22 rows=294 width=0) (actual time=0.078..0.078 rows=294 loops=1)
+                          Index Cond: ((minute >= '2026-12-28 23:59:00+00'::timestamp with time zone) AND (minute < '2026-12-29 23:59:00+00'::timestamp with time zone))
+                          Buffers: shared hit=5
+              ->  Parallel Seq Scan on txn_rollup_1m_p2026122920 txn_rollup_1m_22  (cost=0.00..387.25 rows=272 width=30) (actual time=0.015..4.498 rows=18891 loops=1)
+                    Filter: ((minute >= '2026-12-28 23:59:00+00'::timestamp with time zone) AND (minute < '2026-12-29 23:59:00+00'::timestamp with time zone) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=165
+              ->  Parallel Seq Scan on txn_rollup_1m_p2026122921 txn_rollup_1m_23  (cost=0.00..383.60 rows=271 width=30) (actual time=0.006..1.551 rows=9376 loops=2)
+                    Filter: ((minute >= '2026-12-28 23:59:00+00'::timestamp with time zone) AND (minute < '2026-12-29 23:59:00+00'::timestamp with time zone) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=163
+              ->  Parallel Seq Scan on txn_rollup_1m_p2026122919 txn_rollup_1m_21  (cost=0.00..381.20 rows=269 width=30) (actual time=0.013..3.588 rows=18632 loops=1)
+                    Filter: ((minute >= '2026-12-28 23:59:00+00'::timestamp with time zone) AND (minute < '2026-12-29 23:59:00+00'::timestamp with time zone) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=162
+              ->  Parallel Seq Scan on txn_rollup_1m_p2026122922 txn_rollup_1m_24  (cost=0.00..380.27 rows=268 width=30) (actual time=0.014..3.760 rows=18553 loops=1)
+                    Filter: ((minute >= '2026-12-28 23:59:00+00'::timestamp with time zone) AND (minute < '2026-12-29 23:59:00+00'::timestamp with time zone) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=162
+              ->  Parallel Seq Scan on txn_rollup_1m_p2026122918 txn_rollup_1m_20  (cost=0.00..373.95 rows=264 width=30) (actual time=0.010..3.549 rows=18271 loops=1)
+                    Filter: ((minute >= '2026-12-28 23:59:00+00'::timestamp with time zone) AND (minute < '2026-12-29 23:59:00+00'::timestamp with time zone) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=159
+              ->  Parallel Seq Scan on txn_rollup_1m_p2026122917 txn_rollup_1m_19  (cost=0.00..364.32 rows=256 width=30) (actual time=0.008..3.064 rows=17792 loops=1)
+                    Filter: ((minute >= '2026-12-28 23:59:00+00'::timestamp with time zone) AND (minute < '2026-12-29 23:59:00+00'::timestamp with time zone) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=155
+              ->  Parallel Seq Scan on txn_rollup_1m_p2026122900 txn_rollup_1m_2  (cost=0.00..362.09 rows=255 width=30) (actual time=0.014..3.726 rows=17688 loops=1)
+                    Filter: ((minute >= '2026-12-28 23:59:00+00'::timestamp with time zone) AND (minute < '2026-12-29 23:59:00+00'::timestamp with time zone) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=154
+              ->  Parallel Seq Scan on txn_rollup_1m_p2026122901 txn_rollup_1m_3  (cost=0.00..347.89 rows=245 width=30) (actual time=0.008..3.159 rows=16991 loops=1)
+                    Filter: ((minute >= '2026-12-28 23:59:00+00'::timestamp with time zone) AND (minute < '2026-12-29 23:59:00+00'::timestamp with time zone) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=148
+              ->  Parallel Seq Scan on txn_rollup_1m_p2026122916 txn_rollup_1m_18  (cost=0.00..347.61 rows=245 width=30) (actual time=0.008..3.030 rows=16967 loops=1)
+                    Filter: ((minute >= '2026-12-28 23:59:00+00'::timestamp with time zone) AND (minute < '2026-12-29 23:59:00+00'::timestamp with time zone) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=148
+              ->  Parallel Seq Scan on txn_rollup_1m_p2026122923 txn_rollup_1m_25  (cost=0.00..331.82 rows=225 width=30) (actual time=0.009..3.085 rows=15625 loops=1)
+                    Filter: ((minute >= '2026-12-28 23:59:00+00'::timestamp with time zone) AND (minute < '2026-12-29 23:59:00+00'::timestamp with time zone) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=148
+              ->  Parallel Seq Scan on txn_rollup_1m_p2026122902 txn_rollup_1m_4  (cost=0.00..331.34 rows=234 width=30) (actual time=0.006..2.893 rows=16179 loops=1)
+                    Filter: ((minute >= '2026-12-28 23:59:00+00'::timestamp with time zone) AND (minute < '2026-12-29 23:59:00+00'::timestamp with time zone) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=141
+              ->  Parallel Seq Scan on txn_rollup_1m_p2026122915 txn_rollup_1m_17  (cost=0.00..329.01 rows=232 width=30) (actual time=0.005..2.846 rows=16066 loops=1)
+                    Filter: ((minute >= '2026-12-28 23:59:00+00'::timestamp with time zone) AND (minute < '2026-12-29 23:59:00+00'::timestamp with time zone) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=140
+              ->  Parallel Seq Scan on txn_rollup_1m_p2026122914 txn_rollup_1m_16  (cost=0.00..312.00 rows=219 width=30) (actual time=0.031..2.789 rows=15215 loops=1)
+                    Filter: ((minute >= '2026-12-28 23:59:00+00'::timestamp with time zone) AND (minute < '2026-12-29 23:59:00+00'::timestamp with time zone) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=133
+              ->  Parallel Seq Scan on txn_rollup_1m_p2026122903 txn_rollup_1m_5  (cost=0.00..310.05 rows=218 width=30) (actual time=0.005..2.697 rows=15134 loops=1)
+                    Filter: ((minute >= '2026-12-28 23:59:00+00'::timestamp with time zone) AND (minute < '2026-12-29 23:59:00+00'::timestamp with time zone) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=132
+              ->  Parallel Seq Scan on txn_rollup_1m_p2026122913 txn_rollup_1m_15  (cost=0.00..291.29 rows=205 width=30) (actual time=0.005..2.441 rows=14220 loops=1)
+                    Filter: ((minute >= '2026-12-28 23:59:00+00'::timestamp with time zone) AND (minute < '2026-12-29 23:59:00+00'::timestamp with time zone) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=124
+              ->  Parallel Seq Scan on txn_rollup_1m_p2026122904 txn_rollup_1m_6  (cost=0.00..289.67 rows=204 width=30) (actual time=0.006..2.871 rows=14167 loops=1)
+                    Filter: ((minute >= '2026-12-28 23:59:00+00'::timestamp with time zone) AND (minute < '2026-12-29 23:59:00+00'::timestamp with time zone) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=123
+              ->  Parallel Seq Scan on txn_rollup_1m_p2026122905 txn_rollup_1m_7  (cost=0.00..271.78 rows=191 width=30) (actual time=0.007..2.449 rows=13241 loops=1)
+                    Filter: ((minute >= '2026-12-28 23:59:00+00'::timestamp with time zone) AND (minute < '2026-12-29 23:59:00+00'::timestamp with time zone) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=116
+              ->  Parallel Seq Scan on txn_rollup_1m_p2026122912 txn_rollup_1m_14  (cost=0.00..271.76 rows=191 width=30) (actual time=0.006..2.505 rows=13240 loops=1)
+                    Filter: ((minute >= '2026-12-28 23:59:00+00'::timestamp with time zone) AND (minute < '2026-12-29 23:59:00+00'::timestamp with time zone) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=116
+              ->  Parallel Seq Scan on txn_rollup_1m_p2026122911 txn_rollup_1m_13  (cost=0.00..251.67 rows=177 width=30) (actual time=0.006..2.141 rows=12297 loops=1)
+                    Filter: ((minute >= '2026-12-28 23:59:00+00'::timestamp with time zone) AND (minute < '2026-12-29 23:59:00+00'::timestamp with time zone) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=107
+              ->  Parallel Seq Scan on txn_rollup_1m_p2026122906 txn_rollup_1m_8  (cost=0.00..251.27 rows=177 width=30) (actual time=0.006..2.278 rows=12263 loops=1)
+                    Filter: ((minute >= '2026-12-28 23:59:00+00'::timestamp with time zone) AND (minute < '2026-12-29 23:59:00+00'::timestamp with time zone) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=107
+              ->  Parallel Seq Scan on txn_rollup_1m_p2026122907 txn_rollup_1m_9  (cost=0.00..236.73 rows=166 width=30) (actual time=0.005..1.960 rows=11537 loops=1)
+                    Filter: ((minute >= '2026-12-28 23:59:00+00'::timestamp with time zone) AND (minute < '2026-12-29 23:59:00+00'::timestamp with time zone) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=101
+              ->  Parallel Seq Scan on txn_rollup_1m_p2026122910 txn_rollup_1m_12  (cost=0.00..234.73 rows=165 width=30) (actual time=0.005..1.847 rows=11452 loops=1)
+                    Filter: ((minute >= '2026-12-28 23:59:00+00'::timestamp with time zone) AND (minute < '2026-12-29 23:59:00+00'::timestamp with time zone) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=100
+              ->  Parallel Seq Scan on txn_rollup_1m_p2026122908 txn_rollup_1m_10  (cost=0.00..225.11 rows=158 width=30) (actual time=0.005..1.867 rows=10974 loops=1)
+                    Filter: ((minute >= '2026-12-28 23:59:00+00'::timestamp with time zone) AND (minute < '2026-12-29 23:59:00+00'::timestamp with time zone) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=96
+              ->  Parallel Seq Scan on txn_rollup_1m_p2026122909 txn_rollup_1m_11  (cost=0.00..222.36 rows=156 width=30) (actual time=0.007..0.878 rows=5413 loops=2)
+                    Filter: ((minute >= '2026-12-28 23:59:00+00'::timestamp with time zone) AND (minute < '2026-12-29 23:59:00+00'::timestamp with time zone) AND (((InitPlan 1).col1 = 'platform'::text) OR (tenant_id = (InitPlan 2).col1)))
+                    Buffers: shared hit=95
+Settings: effective_cache_size = '4500MB', search_path = 'ops_metrics, pg_catalog', work_mem = '64MB'
+Planning Time: 0.897 ms
+Execution Time: 281.322 ms
