@@ -30,8 +30,9 @@ minutes at the end of each phase and they are recorded here as he states them.
 |---|---|---|
 | Setup and planning on Monday 2026-12-28, 1 Design and 2 Measurement (including the three reviews) | About 6 hours in total, which includes Monday's setup and planning | Estimated by Roberto from the session timestamps, excluding unattended AI runs |
 | 3 Plan | About 14 minutes | Roberto's own figure, given at the end of phase 3 (first said 10, corrected to 14) |
-| 4 Build, tasks 1 to 5 | 13 minutes | Roberto's own figure, given after task 5. The same message also said "[10]", which looks like an unfilled placeholder; 13 is recorded and waits for his confirmation |
-| 4 Build, tasks 6 to 8 and the fixes | To be given by Roberto when this stop is reviewed | Roberto's own figure |
+| 4 Build, tasks 1 to 5 | 13 minutes | Roberto's own figure, given after task 5 and confirmed (his message also contained an unfilled "[10]") |
+| 4 Build, tasks 6 to 8 and the fixes | 7 minutes | Roberto's own figure, given at the stop after task 8 |
+| 4 Build, tasks 9 and 10 | To be given by Roberto at the end of phase 4 | Roberto's own figure |
 
 ## How models are chosen
 
