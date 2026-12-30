@@ -32,13 +32,14 @@ test('card numbers are found, with and without separators; other numbers are not
 });
 
 test('ingest rejects malformed messages and newer schema versions, and ignores added optional fields (R-DATA-07)', () => {
-  const ok = { kind: 'txn', schemaVersion: SCHEMA_VERSION, eventId: 'e1', eventTime: '2026-12-29T19:00:00.000Z', tenantId: 't01', vendorId: 'v1',
+  const ok = { kind: 'txn', schemaVersion: SCHEMA_VERSION, eventId: '3f2504e0-4f89-41d3-9a0c-0305e82c3301', eventTime: '2026-12-29T19:00:00.000Z', tenantId: 't01', vendorId: 'v1',
     instanceId: 'conn-1', mti: '0200', messageClass: 'financial', family: 'purchase', outcomeCode: '00', outcomeClass: 'approved',
     amountMinor: 4000, currency: 'USD', latencyMs: 80 };
   assert.equal(parseWireEvent(JSON.stringify(ok))?.kind, 'txn');
   assert.equal(parseWireEvent(JSON.stringify({ ...ok, addedLater: 'x' }))?.kind, 'txn');
   assert.equal(parseWireEvent(JSON.stringify({ ...ok, schemaVersion: SCHEMA_VERSION + 1 })), null);
   assert.equal(parseWireEvent(JSON.stringify({ ...ok, eventId: undefined })), null);
+  assert.equal(parseWireEvent(JSON.stringify({ ...ok, eventId: 'e1' })), null);   // not a uuid: the database column would reject the batch
   assert.equal(parseWireEvent('not json'), null);
 });
 

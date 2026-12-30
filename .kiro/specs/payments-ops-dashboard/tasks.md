@@ -62,7 +62,7 @@ harness and the product run the same SQL and the same merge rule. The bench chec
     - Event-loop delay is logged with capture on and off.
   - Depends on: 1.
 
-- [ ] 3. Ingest
+- [x] 3. Ingest
   - **Consumer:** batches of about 1 s, using the promisified consumer. `INSERT ... ON CONFLICT DO NOTHING RETURNING`, with the three rollups updated in the same statement (the moved upsert from `bench/`). Offsets committed only after the database commit.
   - **Other messages:** heartbeats move `vendor_link` forward only (`GREATEST`); health events go into `instance_health`.
   - **Event-time rule (D-04):** events that are too old, or more than 5 minutes in the future, are counted and dropped. An event in the window with no partition stops the consumer without committing and alerts.

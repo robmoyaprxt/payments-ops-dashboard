@@ -1,0 +1,172 @@
+[
+ {
+  "check": "Rollup groups and counts equal the events",
+  "ok": true,
+  "detail": "{\"groups_events\":369097,\"groups_rollup\":369097,\"mismatched\":0}"
+ },
+ {
+  "check": "Total count equals total events",
+  "ok": true,
+  "detail": "{\"events\":3034459,\"rollup\":3034459}"
+ },
+ {
+  "check": "Histogram totals equal, bucket by bucket",
+  "ok": true,
+  "detail": "2785304 latencies in 62 buckets"
+ },
+ {
+  "check": "Histogram table groups and counts equal the events",
+  "ok": true,
+  "detail": "{\"groups_events\":146039,\"groups_rollup\":146039,\"mismatched\":0}"
+ },
+ {
+  "check": "Family rollup groups and counts equal the events (authorization and financial)",
+  "ok": true,
+  "detail": "{\"groups_events\":396351,\"groups_rollup\":396351,\"mismatched\":0}"
+ },
+ {
+  "check": "Family breakdown from the rollup equals the events: operator, no filter",
+  "ok": false,
+  "detail": "{\"deposit\":{\"approved\":75307,\"declined\":7280,\"format_error\":116,\"system_error\":451,\"timeout\":99,\"unmapped\":15},\"payment\":{\"approved\":99416,\"declined\":9563,\"format_error\":148,\"system_error\":536,\"timeou vs {\"deposit\":{\"approved\":75307,\"declined\":7280,\"format_error\":116,\"system_error\":451,\"timeout\":99,\"unmapped\":15},\"payment\":{\"approved\":99417,\"declined\":9563,\"format_error\":148,\"system_error\":536,\"timeou"
+ },
+ {
+  "check": "Vendor, outcome, message-class and tenant breakdowns from the rollup equal the events: operator, no filter",
+  "ok": false,
+  "detail": "{\"messageClass\":{\"advice\":{\"af\":0,\"all\":119806},\"authorization\":{\"af\":660722,\"all\":660722},\"financial\":{\"af\":2103340,\"all\":2103340},\"reversal\":{\"af\":0,\"all\":120220}},\"outcome\":{\"approved\":{\"af\":249493 vs {\"messageClass\":{\"advice\":{\"af\":0,\"all\":119807},\"authorization\":{\"af\":660727,\"all\":660727},\"financial\":{\"af\":2103362,\"all\":2103362},\"reversal\":{\"af\":0,\"all\":120220}},\"outcome\":{\"approved\":{\"af\":249496"
+ },
+ {
+  "check": "Rollup breakdowns exclude network messages: operator, no filter",
+  "ok": true,
+  "detail": "no network row"
+ },
+ {
+  "check": "Family breakdown from the rollup equals the events: busy tenant t01",
+  "ok": true,
+  "detail": "5 families"
+ },
+ {
+  "check": "Vendor, outcome, message-class and tenant breakdowns from the rollup equal the events: busy tenant t01",
+  "ok": true,
+  "detail": "equal"
+ },
+ {
+  "check": "Rollup breakdowns exclude network messages: busy tenant t01",
+  "ok": true,
+  "detail": "no network row"
+ },
+ {
+  "check": "Family breakdown from the rollup equals the events: small tenant t10",
+  "ok": false,
+  "detail": "{\"deposit\":{\"approved\":964,\"declined\":111,\"format_error\":2,\"system_error\":3,\"timeout\":4},\"payment\":{\"approved\":1294,\"declined\":130,\"format_error\":1,\"system_error\":7,\"timeout\":3},\"purchase\":{\"approved\" vs {\"deposit\":{\"approved\":964,\"declined\":111,\"format_error\":2,\"system_error\":3,\"timeout\":4},\"payment\":{\"approved\":1294,\"declined\":130,\"format_error\":1,\"system_error\":7,\"timeout\":3},\"purchase\":{\"approved\""
+ },
+ {
+  "check": "Vendor, outcome, message-class and tenant breakdowns from the rollup equal the events: small tenant t10",
+  "ok": false,
+  "detail": "{\"messageClass\":{\"advice\":{\"af\":0,\"all\":1609},\"authorization\":{\"af\":8556,\"all\":8556},\"financial\":{\"af\":27856,\"all\":27856},\"reversal\":{\"af\":0,\"all\":1531}},\"outcome\":{\"approved\":{\"af\":32743,\"all\":35600} vs {\"messageClass\":{\"advice\":{\"af\":0,\"all\":1609},\"authorization\":{\"af\":8558,\"all\":8558},\"financial\":{\"af\":27856,\"all\":27856},\"reversal\":{\"af\":0,\"all\":1531}},\"outcome\":{\"approved\":{\"af\":32745,\"all\":35602}"
+ },
+ {
+  "check": "Rollup breakdowns exclude network messages: small tenant t10",
+  "ok": true,
+  "detail": "no network row"
+ },
+ {
+  "check": "Family breakdown from the rollup equals the events: operator, vendor v1",
+  "ok": true,
+  "detail": "5 families"
+ },
+ {
+  "check": "Vendor, outcome, message-class and tenant breakdowns from the rollup equal the events: operator, vendor v1",
+  "ok": true,
+  "detail": "equal"
+ },
+ {
+  "check": "Rollup breakdowns exclude network messages: operator, vendor v1",
+  "ok": true,
+  "detail": "no network row"
+ },
+ {
+  "check": "Page counts per minute and outcome class equal: operator, no filter",
+  "ok": true,
+  "detail": "7210 groups"
+ },
+ {
+  "check": "Whole-window percentiles from the rollup are close to exact: operator, no filter",
+  "ok": true,
+  "detail": "p50 87 vs 80 (8.1%), p95 242 vs 224 (7.4%), p99 392 vs 375 (4.3%)"
+ },
+ {
+  "check": "Page counts per minute and outcome class equal: busy tenant t01",
+  "ok": true,
+  "detail": "4363 groups"
+ },
+ {
+  "check": "Whole-window percentiles from the rollup are close to exact: busy tenant t01",
+  "ok": true,
+  "detail": "p50 70 vs 67 (3.8%), p95 181 vs 189 (4.3%), p99 289 vs 266 (7.9%)"
+ },
+ {
+  "check": "Row-level security on txn_rollup_1m: tenant t02 reads nothing of t01",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "check": "Row-level security on txn_rollup_lat_1m: tenant t02 reads nothing of t01",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "check": "Row-level security on txn_rollup_fam_1m: tenant t02 reads nothing of t01",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "check": "Page counts per minute and outcome class equal: small tenant t10",
+  "ok": true,
+  "detail": "2907 groups"
+ },
+ {
+  "check": "Whole-window percentiles from the rollup are close to exact: small tenant t10",
+  "ok": true,
+  "detail": "p50 60 vs 57 (5.5%), p95 155 vs 159 (2.5%), p99 248 vs 266 (7.3%)"
+ },
+ {
+  "check": "Row-level security on txn_rollup_1m: tenant t01 reads nothing of t10",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "check": "Row-level security on txn_rollup_lat_1m: tenant t01 reads nothing of t10",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "check": "Row-level security on txn_rollup_fam_1m: tenant t01 reads nothing of t10",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "check": "Page counts per minute and outcome class equal: operator, vendor v1",
+  "ok": true,
+  "detail": "5362 groups"
+ },
+ {
+  "check": "Whole-window percentiles from the rollup are close to exact: operator, vendor v1",
+  "ok": true,
+  "detail": "p50 70 vs 67 (3.8%), p95 181 vs 189 (4.3%), p99 289 vs 266 (7.9%)"
+ },
+ {
+  "check": "txn_rollup_1m without scope, on a reused connection, returns zero rows",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "check": "txn_rollup_lat_1m without scope, on a reused connection, returns zero rows",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "check": "txn_rollup_fam_1m without scope, on a reused connection, returns zero rows",
+  "ok": true,
+  "detail": "0"
+ }
+]

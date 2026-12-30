@@ -61,6 +61,19 @@ services:
     environment: { KAFKA_BROKERS: "kafka:9092" }
     command: ["node", "scripts/kafka-smoke.ts"]
 
+  # The ingest consumer, as the ingest role (not the owner): inserts, rollups and partition upkeep (R-OPS-07).
+  ingest:
+    build: { context: ., target: services }
+    depends_on: { postgres: { condition: service_healthy }, kafka: { condition: service_healthy } }
+    restart: unless-stopped
+    environment:
+      KAFKA_BROKERS: kafka:9092
+      PGHOST: postgres
+      PGDATABASE: ops
+      PGUSER: ops_writer
+      PGPASSWORD: ${WRITER_PW:?run ./start.sh}
+    command: ["node", "ingest/src/main.ts"]
+
   # The stand-in connector with the capture module inside it (A-11). CAPTURE=off runs it without capture (the baseline).
   simulator:
     build: { context: ., target: services }

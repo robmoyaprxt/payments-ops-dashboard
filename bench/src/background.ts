@@ -22,31 +22,9 @@ export function startHealthTicker(writer: pg.Pool, startedAt: string): () => voi
 const TENANTS = Array.from({ length: 50 }, (_, i) => ({ id: `t${String(i + 1).padStart(2, '0')}`, w: i < 4 ? 15 : 2, v: `v${(i % 5) + 1}` }));
 const pick = () => { let r = Math.random() * 152; for (const t of TENANTS) { r -= t.w; if (r < 0) return t; } return TENANTS[49]; };
 
-// The ingest service's insert: one transaction per batch, duplicates ignored, only inserted rows counted.
-const BUCKETS = Array.from({ length: 62 }, (_, i) => i);
-const H = BUCKETS.map((i) => 'h' + i).join(', ');
-const hCount = (i: number) => `count(*) FILTER (WHERE latency_ms IS NOT NULL AND width_bucket(ln(greatest(latency_ms, 1)::float8), 0, ln(30000::float8), 60) = ${i})::int`;
-// Split design (db/schema/004_rollup.sql): counts, family counts and a histogram for authorization and financial requests,
-// one statement.
-const splitUpsert = `
-  cnt AS (
-    INSERT INTO txn_rollup_1m (minute, tenant_id, vendor_id, message_class, outcome_class, n)
-    SELECT date_trunc('minute', event_time), coalesce(tenant_id, '~none'), vendor_id, message_class, outcome_class, count(*)::int
-      FROM ins GROUP BY 1, 2, 3, 4, 5
-    ON CONFLICT (minute, tenant_id, vendor_id, message_class, outcome_class) DO UPDATE SET n = txn_rollup_1m.n + EXCLUDED.n
-    RETURNING 1),
-  fam AS (
-    INSERT INTO txn_rollup_fam_1m (minute, tenant_id, vendor_id, family, outcome_class, n)
-    SELECT date_trunc('minute', event_time), coalesce(tenant_id, '~none'), vendor_id, coalesce(family, '~none'), outcome_class, count(*)::int
-      FROM ins WHERE message_class IN ('authorization', 'financial') GROUP BY 1, 2, 3, 4, 5
-    ON CONFLICT (minute, tenant_id, vendor_id, family, outcome_class) DO UPDATE SET n = txn_rollup_fam_1m.n + EXCLUDED.n
-    RETURNING 1)
-  INSERT INTO txn_rollup_lat_1m (minute, tenant_id, vendor_id, message_class, n, ${H})
-  SELECT date_trunc('minute', event_time), coalesce(tenant_id, '~none'), vendor_id, message_class,
-         count(*) FILTER (WHERE latency_ms IS NOT NULL)::int, ${BUCKETS.map(hCount).join(', ')}
-    FROM ins WHERE message_class IN ('authorization', 'financial') GROUP BY 1, 2, 3, 4
-  ON CONFLICT (minute, tenant_id, vendor_id, message_class) DO UPDATE SET
-    n = txn_rollup_lat_1m.n + EXCLUDED.n, ${BUCKETS.map((i) => `h${i} = txn_rollup_lat_1m.h${i} + EXCLUDED.h${i}`).join(', ')}`;
+// The split rollup upsert and the histogram helpers moved to the ingest service (ingest/src/rollup.ts); the benchmark
+// writer uses the same statement the product runs.
+import { BUCKETS, H, hCount, ROLLUP_UPSERT as splitUpsert } from '../../ingest/src/rollup.ts';
 
 // Wide design as first drafted (experiment): one table, count and histogram per row.
 const rollupUpsert = `

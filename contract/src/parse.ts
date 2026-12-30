@@ -1,5 +1,6 @@
 import { SCHEMA_VERSION, type HealthEvent, type TxnEvent, type WireEvent } from './event.ts';
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const str = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
 const strOrNull = (v: unknown): v is string | null => v === null || typeof v === 'string';
 const numOrNull = (v: unknown): v is number | null => v === null || (typeof v === 'number' && Number.isFinite(v));
@@ -17,7 +18,7 @@ export function parseWireEvent(raw: Buffer | string): WireEvent | null {
              capturedTotal: o.capturedTotal ?? 0, droppedTotal: o.droppedTotal ?? 0 } satisfies HealthEvent;
   }
   if (o.kind !== 'txn') return null;
-  if (!str(o.eventId) || !str(o.eventTime) || Number.isNaN(Date.parse(o.eventTime)) || !strOrNull(o.tenantId) || !str(o.vendorId)
+  if (!str(o.eventId) || !UUID.test(o.eventId) || !str(o.eventTime) || Number.isNaN(Date.parse(o.eventTime)) || !strOrNull(o.tenantId) || !str(o.vendorId)
       || !str(o.instanceId) || !str(o.mti) || !str(o.messageClass) || !strOrNull(o.family) || !str(o.outcomeCode) || !str(o.outcomeClass)
       || !numOrNull(o.amountMinor) || !strOrNull(o.currency) || !numOrNull(o.latencyMs)) return null;
   return { kind: 'txn', schemaVersion: o.schemaVersion, eventId: o.eventId, eventTime: o.eventTime, tenantId: o.tenantId, vendorId: o.vendorId,

@@ -32,6 +32,14 @@ async function windowInfo() {
   return { window: [a, b], rowsInWindow: r.rows[0].rows as number, seedAnchor: r.rows[0].anchor as string, seedAgeMin: Math.round(ageMin * 10) / 10 };
 }
 
+// A window that ends at the last minute finished at least 10 s ago, so no row inside it is still arriving. The checks that compare
+// two reads of the same data need it when the database receives live traffic (the product stack); on the static benchmark
+// database it only drops the current minute.
+function stableWindow(): [string, string] {
+  const end = Math.floor((Date.now() - 10000) / 60000) * 60000;
+  return [new Date(end - 24 * 3600e3).toISOString(), new Date(end).toISOString()];
+}
+
 // The seeded instances' start time (anchor - 30 h). The health ticker keeps sending for the same instance runs.
 async function seedStartedAt(): Promise<string> {
   const r = await admin.query(`SELECT (v::timestamptz - interval '30 hours') AS s FROM bench.meta WHERE k = 'anchor'`);
@@ -101,7 +109,7 @@ async function checks() {
 
   // Query results equal a direct count on the events, for every page view
   for (const view of pageViews) {
-    const win = windowNow();
+    const win = stableWindow();
     const st = statements(view, win, 'rollup2');
     const rows = await scoped(api, view, (c) => c.query(st.q1![0].text, st.q1![0].values));
     const sum = rows.rows.reduce((a, r) => a + r.n, 0);
@@ -222,7 +230,7 @@ async function rollupcheck() {
     rec('Family rollup groups and counts equal the events (authorization and financial)', fg.rows[0].mismatched === 0 && fg.rows[0].groups_events === fg.rows[0].groups_rollup, JSON.stringify(fg.rows[0]));
     // Page level: the family breakdown and the other breakdowns from the rollups equal the ones from the events
     for (const view of pageViews.filter(rollupEligible)) {
-      const win = windowNow();
+      const win = stableWindow();
       const [r, e] = await Promise.all([runPage(api, view, 'rollup2', 'full', win), runPage(api, view, 'exact', 'full', win)]);
       const a = r.response!.breakdowns, b = e.response!.breakdowns;
       const norm = (x: unknown) => JSON.stringify(x, (_k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v));
@@ -237,7 +245,7 @@ async function rollupcheck() {
   }
   // Page level: counts and percentiles through the API role, rollup against exact
   for (const view of pageViews.filter(rollupEligible)) {
-    const win = windowNow();
+    const win = stableWindow();
     const ex = statements(view, win, 'exact'), ro = statements(view, win, variant);
     const [q1e, q1r, q2e, q2r] = await Promise.all([
       scoped(api, view, (c) => c.query(ex.q1![0].text, ex.q1![0].values)), scoped(api, view, (c) => c.query(ro.q1![0].text, ro.q1![0].values)),
